@@ -18,6 +18,8 @@ import prefixIconMapping from '../utils/prefix_icon_mapping.json';
 import { getExtra } from '../utils/getExtra.js';
 import { isTokenExpired, handleAuthExpired } from '../utils/authUtils.js';
 import filterTelemetry from '../utils/filterModificationsTelemetry.js';
+import useUnsavedChanges from '../hooks/useUnsavedChanges.js';
+import UnsavedChangesModal from './UnsavedChangesModal.jsx';
 
 const API_BASE_URL = import.meta.env.VITE_BACKEND_URL || "http://localhost:8000";
 
@@ -1631,6 +1633,34 @@ const SchemaPage = () => {
     const [teamProjects, setTeamProjects] = useState([]);
     const [loadingProjects, setLoadingProjects] = useState(false);
 
+    const activeTeamId = localStorage.getItem('activeTeamId');
+    const {
+        isDirty,
+        isModalOpen,
+        confirmAction,
+        handleStay,
+        handleDiscardAndLeave,
+        resetDirtyState,
+        getStoredDraft,
+        clearStoredDraft
+    } = useUnsavedChanges({
+        formData,
+        storageKey: `cruk_local_draft_dataset_${activeTeamId || 'default'}`
+    });
+
+    const [localDraftNotice, setLocalDraftNotice] = useState(null);
+
+    useEffect(() => {
+        const urlParams = new URLSearchParams(window.location.search);
+        const hasIdParam = urlParams.get('id') || urlParams.get('datasetid');
+        if (hasIdParam) return;
+
+        const stored = getStoredDraft();
+        if (stored && stored.data && Object.keys(stored.data).length > 0) {
+            setLocalDraftNotice(stored);
+        }
+    }, [getStoredDraft]);
+
     // Safety Check on Initialization
     if (!DATA_SCHEMA || !DATA_SCHEMA.properties) {
         return (
@@ -1806,36 +1836,46 @@ const SchemaPage = () => {
         apiBaseUrl: API_BASE_URL
     });
 
-    const handleSelectDataset = async (e) => {
+    const handleSelectDataset = (e) => {
         const selectedId = e.target.value;
         if (!selectedId) return;
 
-        try {
-            const response = await fetch(`${API_BASE_URL}/datasets/${selectedId}?preview=true`);
-            if (response.ok) {
-                const result = await response.json();
-                const dataWithId = {
-                    ...(result.metadata_blob || {}),
-                    id: result.id,
-                    datasetid: result.datasetid || result.id,
-                    project_ids: (result.projects || []).map(p => p.id)
-                };
-                setFormData(dataWithId);
-                clearSuggestedFilters();
+        const loadDataset = async () => {
+            try {
+                const response = await fetch(`${API_BASE_URL}/datasets/${selectedId}?preview=true`);
+                if (response.ok) {
+                    const result = await response.json();
+                    const dataWithId = {
+                        ...(result.metadata_blob || {}),
+                        id: result.id,
+                        datasetid: result.datasetid || result.id,
+                        project_ids: (result.projects || []).map(p => p.id)
+                    };
+                    setFormData(dataWithId);
+                    resetDirtyState(dataWithId);
+                    clearSuggestedFilters();
 
-                setDatasetStatus({
-                    active: result.active,
-                    has_draft: result.has_draft,
-                    status: result.status
-                });
+                    setDatasetStatus({
+                        active: result.active,
+                        has_draft: result.has_draft,
+                        status: result.status
+                    });
+                }
+            } catch (err) {
+                console.error("Error loading selected dataset:", err);
             }
-        } catch (err) {
-            console.error("Error loading selected dataset:", err);
+        };
+
+        if (isDirty) {
+            confirmAction(loadDataset);
+        } else {
+            loadDataset();
         }
     };
 
     const handleRecordDeleted = () => {
         setFormData({});
+        resetDirtyState({});
         clearSuggestedFilters();
         setDatasetStatus({ active: false, has_draft: false, status: 'DRAFT' });
         fetchDatasets();
@@ -2146,6 +2186,12 @@ return (
                     const savedFilters = result?.metadata_blob?.datasetFilters 
                         || result?.draft_metadata_blob?.datasetFilters 
                         || processedData?.datasetFilters;
+                    const finalData = {
+                        ...formData,
+                        ...(result?.id ? { id: result.id } : {}),
+                        ...(result?.datasetid ? { datasetid: result.datasetid } : {}),
+                        ...(savedFilters ? { datasetFilters: savedFilters } : {})
+                    };
                     if (savedFilters && savedFilters.length > 0) {
                         setFormData(prev => ({
                             ...prev,
@@ -2154,7 +2200,48 @@ return (
                             datasetFilters: savedFilters
                         }));
                     }
+                    resetDirtyState(finalData);
                 }}
+            />
+
+            {localDraftNotice && (
+                <div className="bg-blue-50 border-b border-blue-200 px-6 py-2.5 flex items-center justify-between text-sm text-blue-900 shadow-xs">
+                    <div className="flex items-center gap-2">
+                        <span className="text-base">📁</span>
+                        <span>
+                            <strong>Unsaved browser draft found:</strong> Recovered unsaved edits from your browser ({new Date(localDraftNotice.savedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}).
+                        </span>
+                    </div>
+                    <div className="flex items-center gap-2">
+                        <button
+                            type="button"
+                            onClick={() => {
+                                setFormData(localDraftNotice.data);
+                                setLocalDraftNotice(null);
+                            }}
+                            className="bg-[#00468c] hover:bg-blue-800 text-white px-3 py-1 rounded text-xs font-semibold shadow-xs"
+                        >
+                            Restore Draft
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => {
+                                clearStoredDraft();
+                                setLocalDraftNotice(null);
+                            }}
+                            className="text-gray-500 hover:text-gray-700 text-xs font-medium px-2 py-1"
+                        >
+                            Discard
+                        </button>
+                    </div>
+                </div>
+            )}
+
+            <UnsavedChangesModal
+                isOpen={isModalOpen}
+                onStay={handleStay}
+                onDiscard={handleDiscardAndLeave}
+                recordType="dataset"
             />
 
             <div className="flex-grow overflow-hidden h-[calc(100vh-40px)]">

@@ -1,7 +1,9 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { Header } from './Header.jsx';
 import { getToolsUrl } from '../utils/urlUtils';
 import { isTokenExpired, handleAuthExpired } from '../utils/authUtils.js';
+import useUnsavedChanges from '../hooks/useUnsavedChanges.js';
+import UnsavedChangesModal from './UnsavedChangesModal.jsx';
 const API_BASE_URL = import.meta.env.VITE_BACKEND_URL || "http://localhost:8000";
 const AI_MICROSERVICE_URL = import.meta.env.VITE_MICROSERVICE_URL || "http://localhost:8001";
 
@@ -39,6 +41,37 @@ export const ToolUploadPage = () => {
 
     const [error, setError] = useState(null);
     const [success, setSuccess] = useState(false);
+
+    // Track active team & composite form state for dirty tracking
+    const activeTeamId = localStorage.getItem('activeTeamId');
+    const toolFormState = useMemo(() => ({
+        ...formData,
+        linkedDatasets,
+        linkedProjects
+    }), [formData, linkedDatasets, linkedProjects]);
+
+    const {
+        isDirty,
+        isModalOpen,
+        confirmAction,
+        handleStay,
+        handleDiscardAndLeave,
+        resetDirtyState,
+        getStoredDraft,
+        clearStoredDraft
+    } = useUnsavedChanges({
+        formData: toolFormState,
+        storageKey: `cruk_local_draft_tool_${activeTeamId || 'default'}`
+    });
+
+    const [localDraftNotice, setLocalDraftNotice] = useState(null);
+
+    useEffect(() => {
+        const stored = getStoredDraft();
+        if (stored && stored.data && Object.keys(stored.data).length > 0) {
+            setLocalDraftNotice(stored);
+        }
+    }, [getStoredDraft]);
     
     const fetchTeamTools = (activeTeamId) => {
         if (!activeTeamId) return;
@@ -81,50 +114,62 @@ export const ToolUploadPage = () => {
     }, []);
 
     const handleSelectTool = (toolIdStr) => {
-        setError(null);
-        setSuccess(false);
-        if (!toolIdStr) {
-            setEditingToolId(null);
-            setFormData({
-                name: '',
-                url: '',
-                category_id: '',
-                description: '',
-                results_insights: '',
-                associated_authors: '',
-                tech_stack: '',
-                license: '',
-                any_dataset: false,
-            });
-            setLinkedDatasets([]);
-            setLinkedProjects([]);
-            return;
-        }
+        const doSelect = () => {
+            setError(null);
+            setSuccess(false);
+            if (!toolIdStr) {
+                setEditingToolId(null);
+                const emptyForm = {
+                    name: '',
+                    url: '',
+                    category_id: '',
+                    description: '',
+                    results_insights: '',
+                    associated_authors: '',
+                    tech_stack: '',
+                    license: '',
+                    any_dataset: false,
+                };
+                setFormData(emptyForm);
+                setLinkedDatasets([]);
+                setLinkedProjects([]);
+                resetDirtyState({ ...emptyForm, linkedDatasets: [], linkedProjects: [] });
+                return;
+            }
 
-        const selected = teamTools.find(t => t.id.toString() === toolIdStr.toString());
-        if (selected) {
-            setEditingToolId(selected.id);
-            setFormData({
-                name: selected.name || '',
-                url: selected.url || '',
-                category_id: selected.category_id !== null && selected.category_id !== undefined ? selected.category_id : '',
-                description: selected.description || '',
-                results_insights: selected.results_insights || '',
-                associated_authors: Array.isArray(selected.associated_authors) ? selected.associated_authors.join(', ') : (selected.associated_authors || ''),
-                tech_stack: Array.isArray(selected.tech_stack) ? selected.tech_stack.join(', ') : (selected.tech_stack || ''),
-                license: selected.license || '',
-                any_dataset: selected.any_dataset || false,
-            });
-            
-            const dsTitles = (selected.datasets || []).map(d =>
-                d.metadata_blob?.summary?.title || d.computed_title || d.title || `Dataset ID: ${d.id}`
-            );
-            setLinkedDatasets(dsTitles);
-            
-            const projNames = (selected.projects || []).map(p =>
-                p.project_grant_name || p.projectGrantName || p.metadata_blob?.project_grant_name || p.metadata_blob?.summary?.title || p.title || `Project ID: ${p.id}`
-            );
-            setLinkedProjects(projNames);
+            const selected = teamTools.find(t => t.id.toString() === toolIdStr.toString());
+            if (selected) {
+                setEditingToolId(selected.id);
+                const loadedForm = {
+                    name: selected.name || '',
+                    url: selected.url || '',
+                    category_id: selected.category_id !== null && selected.category_id !== undefined ? selected.category_id : '',
+                    description: selected.description || '',
+                    results_insights: selected.results_insights || '',
+                    associated_authors: Array.isArray(selected.associated_authors) ? selected.associated_authors.join(', ') : (selected.associated_authors || ''),
+                    tech_stack: Array.isArray(selected.tech_stack) ? selected.tech_stack.join(', ') : (selected.tech_stack || ''),
+                    license: selected.license || '',
+                    any_dataset: selected.any_dataset || false,
+                };
+                setFormData(loadedForm);
+                
+                const dsTitles = (selected.datasets || []).map(d =>
+                    d.metadata_blob?.summary?.title || d.computed_title || d.title || `Dataset ID: ${d.id}`
+                );
+                setLinkedDatasets(dsTitles);
+                
+                const projNames = (selected.projects || []).map(p =>
+                    p.project_grant_name || p.projectGrantName || p.metadata_blob?.project_grant_name || p.metadata_blob?.summary?.title || p.title || `Project ID: ${p.id}`
+                );
+                setLinkedProjects(projNames);
+                resetDirtyState({ ...loadedForm, linkedDatasets: dsTitles, linkedProjects: projNames });
+            }
+        };
+
+        if (isDirty) {
+            confirmAction(doSelect);
+        } else {
+            doSelect();
         }
     };
 
@@ -240,6 +285,7 @@ export const ToolUploadPage = () => {
                 throw new Error(text || "Failed to save tool.");
             }
 
+            resetDirtyState(toolFormState);
             setSuccess(true);
             setTimeout(() => {
                 window.location.href = getToolsUrl();
@@ -280,6 +326,7 @@ export const ToolUploadPage = () => {
                 const text = await res.text();
                 throw new Error(text || "Failed to delete tool.");
             }
+            resetDirtyState({});
             alert("Tool deleted successfully.");
             window.location.href = getToolsUrl();
         } catch (err) {
@@ -364,6 +411,62 @@ export const ToolUploadPage = () => {
     return (
         <div className="bg-gray-50 min-h-screen flex flex-col">
             <Header />
+
+            {localDraftNotice && (
+                <div className="max-w-7xl mx-auto w-full px-8 pt-4">
+                    <div className="bg-blue-50 border border-blue-200 rounded-lg p-3 flex items-center justify-between text-sm text-blue-900 shadow-xs">
+                        <div className="flex items-center gap-2">
+                            <span className="text-base">📁</span>
+                            <span>
+                                <strong>Unsaved browser draft found:</strong> Recovered unsaved tool edits from your browser ({new Date(localDraftNotice.savedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}).
+                            </span>
+                        </div>
+                        <div className="flex items-center gap-2">
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    const d = localDraftNotice.data;
+                                    setFormData({
+                                        name: d.name || '',
+                                        url: d.url || '',
+                                        category_id: d.category_id || '',
+                                        description: d.description || '',
+                                        results_insights: d.results_insights || '',
+                                        associated_authors: d.associated_authors || '',
+                                        tech_stack: d.tech_stack || '',
+                                        license: d.license || '',
+                                        any_dataset: d.any_dataset || false
+                                    });
+                                    if (d.linkedDatasets) setLinkedDatasets(d.linkedDatasets);
+                                    if (d.linkedProjects) setLinkedProjects(d.linkedProjects);
+                                    setLocalDraftNotice(null);
+                                }}
+                                className="bg-[#00468c] hover:bg-blue-800 text-white px-3 py-1 rounded text-xs font-semibold shadow-xs"
+                            >
+                                Restore Draft
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    clearStoredDraft();
+                                    setLocalDraftNotice(null);
+                                }}
+                                className="text-gray-500 hover:text-gray-700 text-xs font-medium px-2 py-1"
+                            >
+                                Discard
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            <UnsavedChangesModal
+                isOpen={isModalOpen}
+                onStay={handleStay}
+                onDiscard={handleDiscardAndLeave}
+                recordType="tool"
+            />
+
             <div className="flex-1 p-8">
                 <div className="max-w-7xl mx-auto flex flex-col lg:flex-row gap-8">
                     

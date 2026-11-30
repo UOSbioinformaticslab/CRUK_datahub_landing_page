@@ -6,6 +6,8 @@ import semanticSchema from 'cruk-semantic-schema';
 import JsonUpload from './JsonUpload.jsx';
 import UploadTopBar from './UploadTopBar.jsx';
 import prefixIconMapping from '../utils/prefix_icon_mapping.json';
+import useUnsavedChanges from '../hooks/useUnsavedChanges.js';
+import UnsavedChangesModal from './UnsavedChangesModal.jsx';
 
 const API_BASE_URL = import.meta.env.VITE_BACKEND_URL || "http://localhost:8000";
 
@@ -443,6 +445,34 @@ const SchemaPage = () => {
     const [teamDatasets, setTeamDatasets] = useState([]);
     const [loadingDatasets, setLoadingDatasets] = useState(false);
 
+    const activeTeamId = localStorage.getItem('activeTeamId');
+    const {
+        isDirty,
+        isModalOpen,
+        confirmAction,
+        handleStay,
+        handleDiscardAndLeave,
+        resetDirtyState,
+        getStoredDraft,
+        clearStoredDraft
+    } = useUnsavedChanges({
+        formData,
+        storageKey: `cruk_local_draft_project_${activeTeamId || 'default'}`
+    });
+
+    const [localDraftNotice, setLocalDraftNotice] = useState(null);
+
+    useEffect(() => {
+        const urlParams = new URLSearchParams(window.location.search);
+        const hasIdParam = urlParams.get('id') || urlParams.get('pid');
+        if (hasIdParam) return;
+
+        const stored = getStoredDraft();
+        if (stored && stored.data && Object.keys(stored.data).length > 0) {
+            setLocalDraftNotice(stored);
+        }
+    }, [getStoredDraft]);
+
     const fetchProjects = useCallback(async () => {
         const token = localStorage.getItem('token');
         const activeTeamId = localStorage.getItem('activeTeamId');
@@ -504,39 +534,49 @@ const SchemaPage = () => {
         };
     }, [fetchProjects, fetchDatasets]);
 
-    const handleSelectProject = async (projectId) => {
+    const handleSelectProject = (projectId) => {
         if (!projectId) return;
-        try {
-            const token = localStorage.getItem('token');
-            const headers = token ? { 'Authorization': `Bearer ${token}` } : {};
-            const response = await fetch(`${API_BASE_URL}/projects/${projectId}`, { headers });
-            if (response.ok) {
-                const p = await response.json();
-                const meta = (typeof p.metadata_blob === 'object' && p.metadata_blob !== null) ? p.metadata_blob : {};
-                const cleanStartDate = p.project_grant_start_date ? p.project_grant_start_date.split('T')[0] : (p.projectGrantStartDate || '');
-                const cleanEndDate = p.project_grant_end_date ? p.project_grant_end_date.split('T')[0] : (p.projectGrantEndDate || '');
-                const mappedData = {
-                    ...meta,
-                    id: p.id,
-                    pid: p.pid,
-                    projectGrantName: p.project_grant_name || meta.projectGrantName || '',
-                    project_grant_name: p.project_grant_name || meta.projectGrantName || '',
-                    leadResearcher: p.lead_researcher || meta.leadResearcher || '',
-                    lead_researcher: p.lead_researcher || meta.leadResearcher || '',
-                    leadResearchInstitute: p.lead_research_institute || meta.leadResearchInstitute || '',
-                    lead_research_institute: p.lead_research_institute || meta.leadResearchInstitute || '',
-                    grantNumber: p.grant_numbers || meta.grantNumber || '',
-                    grantNumbers: p.grant_numbers || meta.grantNumbers || '',
-                    projectGrantStartDate: cleanStartDate,
-                    projectGrantEndDate: cleanEndDate,
-                    projectGrantScope: p.project_grant_scope || meta.projectGrantScope || '',
-                    status: p.status,
-                    dataset_ids: (p.datasets || []).map(d => d.id)
-                };
-                setFormData(mappedData);
+
+        const loadProject = async () => {
+            try {
+                const token = localStorage.getItem('token');
+                const headers = token ? { 'Authorization': `Bearer ${token}` } : {};
+                const response = await fetch(`${API_BASE_URL}/projects/${projectId}`, { headers });
+                if (response.ok) {
+                    const p = await response.json();
+                    const meta = (typeof p.metadata_blob === 'object' && p.metadata_blob !== null) ? p.metadata_blob : {};
+                    const cleanStartDate = p.project_grant_start_date ? p.project_grant_start_date.split('T')[0] : (p.projectGrantStartDate || '');
+                    const cleanEndDate = p.project_grant_end_date ? p.project_grant_end_date.split('T')[0] : (p.projectGrantEndDate || '');
+                    const mappedData = {
+                        ...meta,
+                        id: p.id,
+                        pid: p.pid,
+                        projectGrantName: p.project_grant_name || meta.projectGrantName || '',
+                        project_grant_name: p.project_grant_name || meta.projectGrantName || '',
+                        leadResearcher: p.lead_researcher || meta.leadResearcher || '',
+                        lead_researcher: p.lead_researcher || meta.leadResearcher || '',
+                        leadResearchInstitute: p.lead_research_institute || meta.leadResearchInstitute || '',
+                        lead_research_institute: p.lead_research_institute || meta.leadResearchInstitute || '',
+                        grantNumber: p.grant_numbers || meta.grantNumber || '',
+                        grantNumbers: p.grant_numbers || meta.grantNumbers || '',
+                        projectGrantStartDate: cleanStartDate,
+                        projectGrantEndDate: cleanEndDate,
+                        projectGrantScope: p.project_grant_scope || meta.projectGrantScope || '',
+                        status: p.status,
+                        dataset_ids: (p.datasets || []).map(d => d.id)
+                    };
+                    setFormData(mappedData);
+                    resetDirtyState(mappedData);
+                }
+            } catch (err) {
+                console.error("Error loading selected project:", err);
             }
-        } catch (err) {
-            console.error("Error loading selected project:", err);
+        };
+
+        if (isDirty) {
+            confirmAction(loadProject);
+        } else {
+            loadProject();
         }
     };
 
@@ -578,13 +618,60 @@ const SchemaPage = () => {
                 prefixIconMapping={prefixIconMapping}
                 pageType="project"
                 onSaveSuccess={(res) => {
-                    if (res?.id) setFormData(prev => ({ ...prev, id: res.id, pid: res.pid || prev.pid }));
+                    const updated = {
+                        ...formData,
+                        ...(res?.id ? { id: res.id } : {}),
+                        ...(res?.pid ? { pid: res.pid } : {})
+                    };
+                    if (res?.id) setFormData(updated);
+                    resetDirtyState(updated);
                     fetchProjects();
                 }}
                 onDeleteSuccess={() => {
                     setFormData({});
+                    resetDirtyState({});
                     fetchProjects();
                 }}
+            />
+
+            {localDraftNotice && (
+                <div className="bg-blue-50 border-b border-blue-200 px-6 py-2.5 flex items-center justify-between text-sm text-blue-900 shadow-xs">
+                    <div className="flex items-center gap-2">
+                        <span className="text-base">📁</span>
+                        <span>
+                            <strong>Unsaved browser draft found:</strong> Recovered unsaved project edits from your browser ({new Date(localDraftNotice.savedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}).
+                        </span>
+                    </div>
+                    <div className="flex items-center gap-2">
+                        <button
+                            type="button"
+                            onClick={() => {
+                                setFormData(localDraftNotice.data);
+                                setLocalDraftNotice(null);
+                            }}
+                            className="bg-[#00468c] hover:bg-blue-800 text-white px-3 py-1 rounded text-xs font-semibold shadow-xs"
+                        >
+                            Restore Draft
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => {
+                                clearStoredDraft();
+                                setLocalDraftNotice(null);
+                            }}
+                            className="text-gray-500 hover:text-gray-700 text-xs font-medium px-2 py-1"
+                        >
+                            Discard
+                        </button>
+                    </div>
+                </div>
+            )}
+
+            <UnsavedChangesModal
+                isOpen={isModalOpen}
+                onStay={handleStay}
+                onDiscard={handleDiscardAndLeave}
+                recordType="project"
             />
 
             <div className="flex-grow overflow-hidden h-[calc(100vh-40px)]">

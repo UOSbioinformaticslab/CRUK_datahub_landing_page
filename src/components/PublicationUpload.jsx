@@ -1,6 +1,8 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import TargetSelector from './TargetSelector';
 import { isTokenExpired, handleAuthExpired } from '../utils/authUtils.js';
+import useUnsavedChanges from '../hooks/useUnsavedChanges.js';
+import UnsavedChangesModal from './UnsavedChangesModal.jsx';
 
 const API_BASE_URL = import.meta.env.VITE_BACKEND_URL || "http://localhost:8000";
 const MICROSERVICE_URL = import.meta.env.VITE_MICROSERVICE_URL || "http://localhost:8001";
@@ -55,6 +57,25 @@ const PublicationUpload = () => {
     const [searchError, setSearchError] = useState(null);
     const [hasSearched, setHasSearched] = useState(false);
     const [elapsedTime, setElapsedTime] = useState(0);
+
+    const hasDois = (dois && dois.length > 0) || (currentDoi && currentDoi.trim().length > 0);
+    const pubFormState = useMemo(() => ({
+        doisCount: (dois || []).length,
+        currentDoi: (currentDoi || '').trim(),
+        targetId: selectedTarget ? selectedTarget.id : null
+    }), [dois, currentDoi, selectedTarget]);
+
+    const {
+        isDirty,
+        isModalOpen,
+        confirmAction,
+        handleStay,
+        handleDiscardAndLeave,
+        resetDirtyState
+    } = useUnsavedChanges({
+        formData: hasDois ? pubFormState : {},
+        isEnabled: hasDois
+    });
 
     useEffect(() => {
         const fetchData = async () => {
@@ -372,12 +393,19 @@ const PublicationUpload = () => {
         setSearchResults([]);
         setHasSearched(false);
         setElapsedTime(0);
+        resetDirtyState({});
     };
 
     const isSandbox = localStorage.getItem('isSandboxTeam') === 'true';
 
     return (
         <div className="max-w-4xl mx-auto p-6 bg-white rounded-xl shadow-lg border border-gray-100 mt-8">
+            <UnsavedChangesModal
+                isOpen={isModalOpen}
+                onStay={handleStay}
+                onDiscard={handleDiscardAndLeave}
+                recordType="publication DOIs"
+            />
             <h2 className="text-2xl font-extrabold text-gray-900 mb-6 border-b pb-4">Upload Publications</h2>
 
             {isSandbox && (
