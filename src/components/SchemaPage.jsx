@@ -20,6 +20,8 @@ import { isTokenExpired, handleAuthExpired } from '../utils/authUtils.js';
 import filterTelemetry from '../utils/filterModificationsTelemetry.js';
 import useUnsavedChanges from '../hooks/useUnsavedChanges.js';
 import UnsavedChangesModal from './UnsavedChangesModal.jsx';
+import TeamToolSelector from './TeamToolSelector.jsx';
+import TeamPublicationSelector from './TeamPublicationSelector.jsx';
 
 const API_BASE_URL = import.meta.env.VITE_BACKEND_URL || "http://localhost:8000";
 
@@ -1140,7 +1142,15 @@ const StructuralMetadataSection = ({ formData, onFormChange, DATA_SCHEMA, onUpda
 };
 
 // --- Component: Team Project Selector ---
-const TeamProjectSelector = ({ projects = [], selectedIds = [], onChange, loading, defaultExpanded = false }) => {
+const TeamProjectSelector = ({
+    projects = [],
+    selectedIds = [],
+    onChange,
+    loading = false,
+    defaultExpanded = false,
+    isFlagged = false,
+    onToggleFlag
+}) => {
     const [search, setSearch] = useState('');
     const [isExpanded, setIsExpanded] = useState(defaultExpanded);
 
@@ -1170,12 +1180,17 @@ const TeamProjectSelector = ({ projects = [], selectedIds = [], onChange, loadin
             >
                 <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-2.5">
-                        <h3 className="text-lg font-bold text-gray-800">
-                            Link to Team Projects
+                        <h3 className="text-lg font-bold text-gray-800 flex items-center gap-2">
+                            <span>📂</span> Link to Team Projects
                         </h3>
                         {(selectedIds || []).length > 0 && (
                             <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200">
                                 {(selectedIds || []).length} linked
+                            </span>
+                        )}
+                        {isFlagged && (
+                            <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-300">
+                                ⏳ Follow-up flagged
                             </span>
                         )}
                     </div>
@@ -1245,6 +1260,41 @@ const TeamProjectSelector = ({ projects = [], selectedIds = [], onChange, loadin
                             </div>
                         </>
                     )}
+
+                    {/* Shelved Follow-up Section */}
+                    {isFlagged ? (
+                        <div className="mt-4 p-3.5 bg-blue-50 border border-blue-200 rounded-lg text-sm text-blue-900 flex items-start gap-3">
+                            <span className="text-xl flex-shrink-0">⏳</span>
+                            <div className="flex-1">
+                                <p className="font-semibold text-blue-950 text-xs uppercase tracking-wide mb-1">
+                                    Related Project Flagged for Follow-up
+                                </p>
+                                <p className="text-xs text-blue-800 leading-relaxed">
+                                    Thanks for flagging that there is a related project. Please continue with your changes to the dataset metadata. When you have finished and saved the metadata, you will be taken to the project page where you can include information about the project and link it back to this dataset.
+                                </p>
+                            </div>
+                            <button
+                                type="button"
+                                onClick={onToggleFlag}
+                                className="text-xs text-blue-600 hover:text-blue-800 underline font-medium flex-shrink-0 ml-2"
+                            >
+                                Remove flag
+                            </button>
+                        </div>
+                    ) : (
+                        <div className="mt-3 pt-2 border-t border-gray-200/80 flex items-center justify-between">
+                            <button
+                                type="button"
+                                onClick={onToggleFlag}
+                                className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#00468C] hover:text-blue-800 hover:underline bg-white border border-blue-200 rounded-md px-3 py-1.5 shadow-2xs transition-colors"
+                            >
+                                <span>➕</span> Flag a new project to create for this dataset
+                            </button>
+                            <span className="text-[11px] text-gray-400 italic">
+                                Will prompt after saving this dataset
+                            </span>
+                        </div>
+                    )}
                 </div>
             )}
         </div>
@@ -1272,7 +1322,15 @@ const SchemaForm = ({
     suggestionNotice,
     setSuggestionNotice,
     teamProjects = [],
-    loadingProjects = false
+    loadingProjects = false,
+    teamTools = [],
+    loadingTools = false,
+    teamPublications = [],
+    loadingPublications = false,
+    shelvedFollowUps = [],
+    shelvedHints = {},
+    onToggleFlag,
+    onProceedToFlaggedItems
 }) => {
 
     // 0. Welcome Section
@@ -1390,6 +1448,43 @@ const SchemaForm = ({
                                     onDismissAll={onDismissAllSuggestions}
                                 />
                             )}
+
+                            {/* Post-Save Follow-Up Progress Card */}
+                            {shelvedFollowUps && shelvedFollowUps.length > 0 && (
+                                <div className="mt-4 mb-5 p-4 rounded-xl border-2 border-indigo-300 bg-gradient-to-r from-indigo-50/90 via-sky-50/70 to-indigo-50/90 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4 animate-fadeIn">
+                                    <div className="flex items-start gap-3">
+                                        <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-indigo-600 text-white font-bold text-lg shadow-sm flex-shrink-0">
+                                            🔗
+                                        </div>
+                                        <div>
+                                            <div className="flex items-center gap-2">
+                                                <span className="text-[11px] font-extrabold uppercase tracking-wider text-indigo-900 bg-indigo-100 border border-indigo-200 px-2 py-0.5 rounded-full">
+                                                    Step 1 of 2: Review Filters
+                                                </span>
+                                                <span className="text-[11px] font-semibold text-slate-500">
+                                                    Flagged items to add: {shelvedFollowUps.length}
+                                                </span>
+                                            </div>
+                                            <h4 className="text-xs md:text-sm font-bold text-slate-900 mt-1">
+                                                Flagged Resources Waiting: {shelvedFollowUps.map(f => f === 'tool' ? '🛠️ Tool' : f === 'publication' ? '📚 Publication' : '📁 Project').join(' + ')}
+                                            </h4>
+                                            <p className="text-xs text-slate-600 mt-0.5 leading-relaxed">
+                                                Please check the potential new filters above first. When you are done, click proceed to register your flagged resources with this dataset automatically pre-linked.
+                                            </p>
+                                        </div>
+                                    </div>
+                                    <button
+                                        type="button"
+                                        onClick={onProceedToFlaggedItems}
+                                        className="flex-shrink-0 inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-700 shadow-md hover:shadow-lg transition-all active:scale-95 cursor-pointer"
+                                    >
+                                        <span>Proceed to Flagged {shelvedFollowUps[0] === 'tool' ? 'Tool' : shelvedFollowUps[0] === 'publication' ? 'Publication' : 'Project'}</span>
+                                        <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M14 5l7 7m0 0l-7 7m7-7H3" />
+                                        </svg>
+                                    </button>
+                                </div>
+                            )}
                         </>
                     );
                 })()}
@@ -1470,12 +1565,34 @@ const SchemaForm = ({
             <p className="text-gray-600 mb-8 border-b pb-4">{sectionSchema.description}</p>
 
             {(sectionKey === 'enrichmentAndLinkage' || sectionKey === 'projectGrants') && (
-                <TeamProjectSelector
-                    projects={teamProjects}
-                    selectedIds={formData.project_ids || []}
-                    onChange={(newIds) => onFormChange(['project_ids'], newIds)}
-                    loading={loadingProjects}
-                />
+                <>
+                    <TeamProjectSelector
+                        projects={teamProjects}
+                        selectedIds={formData.project_ids || []}
+                        onChange={(newIds) => onFormChange(['project_ids'], newIds)}
+                        loading={loadingProjects}
+                        isFlagged={shelvedFollowUps.includes('project')}
+                        onToggleFlag={() => onToggleFlag && onToggleFlag('project')}
+                    />
+                    <TeamToolSelector
+                        tools={teamTools}
+                        selectedIds={formData.tool_ids || []}
+                        onChange={(newIds) => onFormChange(['tool_ids'], newIds)}
+                        loading={loadingTools}
+                        isFlagged={shelvedFollowUps.includes('tool')}
+                        flaggedHint={shelvedHints.tool || ''}
+                        onToggleFlag={(hint) => onToggleFlag && onToggleFlag('tool', hint)}
+                    />
+                    <TeamPublicationSelector
+                        publications={teamPublications}
+                        selectedIds={formData.publication_ids || []}
+                        onChange={(newIds) => onFormChange(['publication_ids'], newIds)}
+                        loading={loadingPublications}
+                        isFlagged={shelvedFollowUps.includes('publication')}
+                        flaggedHint={shelvedHints.publication || ''}
+                        onToggleFlag={(hint) => onToggleFlag && onToggleFlag('publication', hint)}
+                    />
+                </>
             )}
 
             {isContainer ? (
@@ -1632,6 +1749,30 @@ const SchemaPage = () => {
     const [formData, setFormData] = useState({});
     const [teamProjects, setTeamProjects] = useState([]);
     const [loadingProjects, setLoadingProjects] = useState(false);
+    const [teamTools, setTeamTools] = useState([]);
+    const [loadingTools, setLoadingTools] = useState(false);
+    const [teamPublications, setTeamPublications] = useState([]);
+    const [loadingPublications, setLoadingPublications] = useState(false);
+    const [shelvedFollowUps, setShelvedFollowUps] = useState([]);
+    const [shelvedHints, setShelvedHints] = useState({});
+
+    const handleToggleFlag = useCallback((entityType, hint = '') => {
+        setShelvedFollowUps(prev => {
+            if (prev.includes(entityType)) {
+                setShelvedHints(h => {
+                    const next = { ...h };
+                    delete next[entityType];
+                    return next;
+                });
+                return prev.filter(t => t !== entityType);
+            } else {
+                if (hint) {
+                    setShelvedHints(h => ({ ...h, [entityType]: hint }));
+                }
+                return [...prev, entityType];
+            }
+        });
+    }, []);
 
     const activeTeamId = localStorage.getItem('activeTeamId');
     const {
@@ -1749,9 +1890,57 @@ const SchemaPage = () => {
         }
     }, []);
 
+    const fetchTeamTools = useCallback(async () => {
+        const token = localStorage.getItem('token');
+        const activeTeamId = localStorage.getItem('activeTeamId');
+        if (!token || !activeTeamId) {
+            setTeamTools([]);
+            return;
+        }
+        setLoadingTools(true);
+        try {
+            const response = await fetch(`${API_BASE_URL}/tools/team/${activeTeamId}`, {
+                headers: { 'Authorization': `Bearer ${token}` }
+            });
+            if (response.ok) {
+                const data = await response.json();
+                setTeamTools(data);
+            }
+        } catch (err) {
+            console.error("❌ Error loading team tools:", err);
+        } finally {
+            setLoadingTools(false);
+        }
+    }, []);
+
+    const fetchTeamPublications = useCallback(async () => {
+        const token = localStorage.getItem('token');
+        const activeTeamId = localStorage.getItem('activeTeamId');
+        if (!token || !activeTeamId) {
+            setTeamPublications([]);
+            return;
+        }
+        setLoadingPublications(true);
+        try {
+            const response = await fetch(`${API_BASE_URL}/publications/team/${activeTeamId}`, {
+                headers: { 'Authorization': `Bearer ${token}` }
+            });
+            if (response.ok) {
+                const data = await response.json();
+                setTeamPublications(data);
+            }
+        } catch (err) {
+            console.error("❌ Error loading team publications:", err);
+        } finally {
+            setLoadingPublications(false);
+        }
+    }, []);
+
     useEffect(() => {
         fetchDatasets();
         fetchTeamProjects();
+        fetchTeamTools();
+        fetchTeamPublications();
 
         const handleSetSection = (e) => {
             if (e.detail) {
@@ -1765,6 +1954,8 @@ const SchemaPage = () => {
         const handleAuthUpdate = () => {
             fetchDatasets();
             fetchTeamProjects();
+            fetchTeamTools();
+            fetchTeamPublications();
         };
 
         window.addEventListener('authChange', handleAuthUpdate);
@@ -1773,7 +1964,7 @@ const SchemaPage = () => {
             window.removeEventListener('authChange', handleAuthUpdate);
             window.removeEventListener('setSchemaSection', handleSetSection);
         };
-    }, [fetchDatasets, fetchTeamProjects]);
+    }, [fetchDatasets, fetchTeamProjects, fetchTeamTools, fetchTeamPublications]);
 
     // --- UPDATED HANDLE DATA CHANGE (DEEP MERGE + LOGGING) ---
     const handleDataChange = useCallback((path, value) => {
@@ -1836,40 +2027,51 @@ const SchemaPage = () => {
         apiBaseUrl: API_BASE_URL
     });
 
+    const loadDatasetById = useCallback(async (selectedId) => {
+        if (!selectedId || selectedId === 'undefined' || selectedId === 'null') return;
+        try {
+            const response = await fetch(`${API_BASE_URL}/datasets/${selectedId}?preview=true`);
+            if (response.ok) {
+                const result = await response.json();
+                const dataWithId = {
+                    ...(result.metadata_blob || {}),
+                    id: result.id,
+                    datasetid: result.datasetid || result.id,
+                    project_ids: (result.projects || []).map(p => p.id),
+                    tool_ids: (result.tools || []).map(t => t.id),
+                    publication_ids: (result.publications || []).map(pub => pub.id)
+                };
+                setFormData(dataWithId);
+                resetDirtyState(dataWithId);
+                clearSuggestedFilters();
+
+                setDatasetStatus({
+                    active: result.active,
+                    has_draft: result.has_draft,
+                    status: result.status
+                });
+            }
+        } catch (err) {
+            console.error("Error loading selected dataset:", err);
+        }
+    }, [API_BASE_URL, resetDirtyState, clearSuggestedFilters]);
+
+    useEffect(() => {
+        const urlParams = new URLSearchParams(window.location.search);
+        const paramId = urlParams.get('id') || urlParams.get('datasetid');
+        if (paramId && paramId !== 'undefined' && paramId !== 'null') {
+            loadDatasetById(paramId);
+        }
+    }, [loadDatasetById]);
+
     const handleSelectDataset = (e) => {
         const selectedId = e.target.value;
         if (!selectedId) return;
 
-        const loadDataset = async () => {
-            try {
-                const response = await fetch(`${API_BASE_URL}/datasets/${selectedId}?preview=true`);
-                if (response.ok) {
-                    const result = await response.json();
-                    const dataWithId = {
-                        ...(result.metadata_blob || {}),
-                        id: result.id,
-                        datasetid: result.datasetid || result.id,
-                        project_ids: (result.projects || []).map(p => p.id)
-                    };
-                    setFormData(dataWithId);
-                    resetDirtyState(dataWithId);
-                    clearSuggestedFilters();
-
-                    setDatasetStatus({
-                        active: result.active,
-                        has_draft: result.has_draft,
-                        status: result.status
-                    });
-                }
-            } catch (err) {
-                console.error("Error loading selected dataset:", err);
-            }
-        };
-
         if (isDirty) {
-            confirmAction(loadDataset);
+            confirmAction(() => loadDatasetById(selectedId));
         } else {
-            loadDataset();
+            loadDatasetById(selectedId);
         }
     };
 
@@ -1880,6 +2082,79 @@ const SchemaPage = () => {
         setDatasetStatus({ active: false, has_draft: false, status: 'DRAFT' });
         fetchDatasets();
     };
+
+    const executeFollowupRedirect = useCallback((datasetId, datasetTitle, nextAction, hints = {}) => {
+        if (nextAction === 'tool') {
+            const hintParam = hints.tool ? `&linkToolHint=${encodeURIComponent(hints.tool)}` : '';
+            alert(`Dataset saved successfully!\n\nNext: Taking you to the Tool page to add your related tool and link it back to "${datasetTitle}".`);
+            window.location.href = `upload_tool.html?linkDatasetId=${datasetId}&linkDatasetTitle=${encodeURIComponent(datasetTitle)}${hintParam}`;
+        } else if (nextAction === 'publication') {
+            const hintParam = hints.publication ? `&linkDoi=${encodeURIComponent(hints.publication)}` : '';
+            alert(`Dataset saved successfully!\n\nNext: Taking you to the Publication page to add and link your related publication.`);
+            window.location.href = `upload_publications.html?linkDatasetId=${datasetId}&linkDatasetTitle=${encodeURIComponent(datasetTitle)}${hintParam}`;
+        } else if (nextAction === 'project') {
+            alert(`Dataset saved successfully!\n\nNext: Taking you to the Project page to add and link your related project.`);
+            window.location.href = `upload_project.html?linkDatasetId=${datasetId}&linkDatasetTitle=${encodeURIComponent(datasetTitle)}`;
+        }
+    }, []);
+
+    const handleProceedToFlaggedItems = useCallback(async () => {
+        if (!shelvedFollowUps || shelvedFollowUps.length === 0) return;
+        const targetDatasetId = formData.id || formData.datasetid;
+        if (!targetDatasetId) {
+            alert("Unable to proceed: Dataset ID is missing. Please save the dataset first.");
+            return;
+        }
+        const targetDatasetTitle = formData.summary?.title || `Dataset ${targetDatasetId}`;
+
+        const queuePayload = {
+            datasetId: targetDatasetId,
+            datasetTitle: targetDatasetTitle,
+            queue: shelvedFollowUps,
+            hints: shelvedHints,
+            current: shelvedFollowUps[0],
+            totalSteps: shelvedFollowUps.length,
+            currentStepIndex: 1,
+            savedAt: new Date().toISOString()
+        };
+        sessionStorage.setItem('cruk_pending_followups', JSON.stringify(queuePayload));
+        localStorage.setItem('cruk_pending_followups', JSON.stringify(queuePayload));
+
+        // Save any filter changes accepted during review before navigating away
+        try {
+            const token = localStorage.getItem('token');
+            if (token && targetDatasetId) {
+                const cleanBaseUrl = API_BASE_URL.replace(/\/+$/, '');
+                const processed = associateIcons(formData, prefixIconMapping);
+                const saveRes = await fetch(`${cleanBaseUrl}/datasets/${targetDatasetId}`, {
+                    method: 'PUT',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Authorization': `Bearer ${token}`
+                    },
+                    body: JSON.stringify({
+                        metadata_blob: processed,
+                        active: Boolean(datasetStatus?.active),
+                        status: datasetStatus?.active ? "ACTIVE" : "DRAFT",
+                        project_ids: formData.project_ids || [],
+                        tool_ids: formData.tool_ids || [],
+                        publication_ids: formData.publication_ids || []
+                    })
+                });
+                if (!saveRes.ok) {
+                    const errBody = await saveRes.json().catch(() => ({}));
+                    throw new Error(errBody.detail || `Failed to save filter updates (${saveRes.status})`);
+                }
+                resetDirtyState(formData);
+            }
+        } catch (err) {
+            console.error("Failed to save filters before follow-up redirect:", err);
+            alert(`Warning: Could not save your filter changes (${err.message}). Please save the dataset before proceeding.`);
+            return;
+        }
+
+        executeFollowupRedirect(targetDatasetId, targetDatasetTitle, shelvedFollowUps[0], shelvedHints);
+    }, [shelvedFollowUps, shelvedHints, formData, datasetStatus, API_BASE_URL, executeFollowupRedirect, resetDirtyState]);
 
     const [welcomeGuidanceContent, setWelcomeGuidanceContent] = useState('');
         useEffect(() => {
@@ -2180,7 +2455,7 @@ return (
                     addSuggestedFilters(newSuggestions);
                     handleNavChange('datasetFilters');
                 }}
-                onSaveSuccess={(result, processedData) => {
+                onSaveSuccess={(result, processedData, { hasNewSuggestions } = {}) => {
                     setDatasetStatus({ active: result.active, has_draft: result.has_draft, status: result.status });
                     fetchDatasets();
                     const savedFilters = result?.metadata_blob?.datasetFilters 
@@ -2190,17 +2465,53 @@ return (
                         ...formData,
                         ...(result?.id ? { id: result.id } : {}),
                         ...(result?.datasetid ? { datasetid: result.datasetid } : {}),
-                        ...(savedFilters ? { datasetFilters: savedFilters } : {})
+                        ...(savedFilters ? { datasetFilters: savedFilters } : {}),
+                        project_ids: (result?.projects || []).map(p => p.id),
+                        tool_ids: (result?.tools || []).map(t => t.id),
+                        publication_ids: (result?.publications || []).map(pub => pub.id)
                     };
-                    if (savedFilters && savedFilters.length > 0) {
-                        setFormData(prev => ({
-                            ...prev,
-                            ...(result?.id ? { id: result.id } : {}),
-                            ...(result?.datasetid ? { datasetid: result.datasetid } : {}),
-                            datasetFilters: savedFilters
-                        }));
-                    }
+                    setFormData(prev => ({
+                        ...prev,
+                        ...(result?.id ? { id: result.id } : {}),
+                        ...(result?.datasetid ? { datasetid: result.datasetid } : {}),
+                        ...(savedFilters && savedFilters.length > 0 ? { datasetFilters: savedFilters } : {}),
+                        project_ids: (result?.projects || []).map(p => p.id),
+                        tool_ids: (result?.tools || []).map(t => t.id),
+                        publication_ids: (result?.publications || []).map(pub => pub.id)
+                    }));
                     resetDirtyState(finalData);
+
+                    const targetDatasetId = result?.id || result?.datasetid || formData.id || formData.datasetid;
+                    const targetDatasetTitle = result?.metadata_blob?.summary?.title || formData.summary?.title || `Dataset ${targetDatasetId}`;
+
+                    // --- Persist the shelved follow-up queue in sessionStorage & localStorage ---
+                    if (shelvedFollowUps && shelvedFollowUps.length > 0) {
+                        const queuePayload = {
+                            datasetId: targetDatasetId,
+                            datasetTitle: targetDatasetTitle,
+                            queue: shelvedFollowUps,
+                            hints: shelvedHints,
+                            current: shelvedFollowUps[0],
+                            totalSteps: shelvedFollowUps.length,
+                            currentStepIndex: 1,
+                            savedAt: new Date().toISOString()
+                        };
+                        sessionStorage.setItem('cruk_pending_followups', JSON.stringify(queuePayload));
+                        localStorage.setItem('cruk_pending_followups', JSON.stringify(queuePayload));
+                    }
+
+                    // --- Requirement 1: Researcher is asked to check potential new filters FIRST ---
+                    const hasFiltersToReview = Boolean(hasNewSuggestions || (suggestedFilters && suggestedFilters.length > 0));
+                    if (hasFiltersToReview) {
+                        handleNavChange('datasetFilters');
+                        // Stay on page so researcher can check filters with evidence snippets before going anywhere!
+                        return;
+                    }
+
+                    // --- Requirement 2: Steer towards upload pages for flagged tools/publications ---
+                    if (shelvedFollowUps && shelvedFollowUps.length > 0) {
+                        executeFollowupRedirect(targetDatasetId, targetDatasetTitle, shelvedFollowUps[0], shelvedHints);
+                    }
                 }}
             />
 
@@ -2286,6 +2597,14 @@ return (
                                 setSuggestionNotice={setSuggestionNotice}
                                 teamProjects={teamProjects}
                                 loadingProjects={loadingProjects}
+                                teamTools={teamTools}
+                                loadingTools={loadingTools}
+                                teamPublications={teamPublications}
+                                loadingPublications={loadingPublications}
+                                shelvedFollowUps={shelvedFollowUps}
+                                shelvedHints={shelvedHints}
+                                onToggleFlag={handleToggleFlag}
+                                onProceedToFlaggedItems={handleProceedToFlaggedItems}
                             />
                         </div>
                     </Panel>

@@ -52,6 +52,7 @@ const UploadTopBar = ({
     const [recommendationModalMode, setRecommendationModalMode] = useState('prompt'); // 'prompt' | 'scanning' | 'error'
     const [modalMissingCategories, setModalMissingCategories] = useState([]);
     const [modalErrorMessage, setModalErrorMessage] = useState('');
+    const [pendingMarkActive, setPendingMarkActive] = useState(false);
 
     // --- 1. Helper Logic ---
 
@@ -323,7 +324,9 @@ const UploadTopBar = ({
             // Only populate metadata_blob if extra unmapped fields exist
             metadata_blob: Object.keys(extraData).length > 0 ? extraData : {},
             status: markActive ? "ACTIVE" : "DRAFT",
-            dataset_ids: Array.isArray(data.dataset_ids) ? data.dataset_ids : []
+            dataset_ids: Array.isArray(data.dataset_ids) ? data.dataset_ids : [],
+            tool_ids: Array.isArray(data.tool_ids) ? data.tool_ids : [],
+            publication_ids: Array.isArray(data.publication_ids) ? data.publication_ids : []
         };
     };
 
@@ -374,7 +377,7 @@ const UploadTopBar = ({
         }
     };
 
-    const handleSaveToDatabase = async ({ markActive = false, unpublish = false, silent = false } = {}) => {
+    const handleSaveToDatabase = async ({ markActive = false, unpublish = false, silent = false, hasNewSuggestions = false } = {}) => {
         try {
             if (isSandbox) {
                 alert("Saving to the database is disabled in Sandbox mode. Please use 'Export Progress JSON' to save your work locally.");
@@ -449,7 +452,9 @@ const UploadTopBar = ({
                     active: markActive,
                     status: markActive ? "ACTIVE" : "DRAFT",
                     unpublish: unpublish,
-                    project_ids: Array.isArray(formData.project_ids) ? formData.project_ids : []
+                    project_ids: Array.isArray(formData.project_ids) ? formData.project_ids : [],
+                    tool_ids: Array.isArray(formData.tool_ids) ? formData.tool_ids : [],
+                    publication_ids: Array.isArray(formData.publication_ids) ? formData.publication_ids : []
                 };
             }
 
@@ -499,7 +504,7 @@ const UploadTopBar = ({
             }
 
             if (onSaveSuccess) {
-                onSaveSuccess(result, processedData);
+                onSaveSuccess(result, processedData, { hasNewSuggestions });
             }
 
         } catch (error) {
@@ -541,7 +546,7 @@ const UploadTopBar = ({
         };
     };
 
-    const runScanAndSaveDraft = async (missing = []) => {
+    const runScanAndSave = async ({ markActive = false, missing = [] } = {}) => {
         try {
             const token = localStorage.getItem('token');
             const cleanBaseUrl = API_BASE_URL.replace(/\/+$/, '');
@@ -579,20 +584,21 @@ const UploadTopBar = ({
 
             setIsRecommendationModalOpen(false);
 
-            // Save draft without modifying schema (recommendations kept in-memory)
+            // Save without modifying schema (recommendations kept in-memory)
             await handleSaveToDatabase({
-                markActive: false,
-                silent: true
+                markActive: Boolean(markActive),
+                silent: true,
+                hasNewSuggestions: novelSuggestions.length > 0
             });
 
             if (novelSuggestions.length > 0) {
-                alert(`Draft saved! We found ${novelSuggestions.length} recommended filter tags. Please review them in the Dataset Filters section.`);
+                alert(`Dataset saved! We found ${novelSuggestions.length} recommended filter tags.\n\nPlease review them in the Dataset Filters section below before proceeding to any flagged items.`);
             } else {
-                alert(`Draft saved! (No new filter recommendations were identified).`);
+                alert(`Dataset saved! (No new filter recommendations were identified).`);
             }
 
         } catch (err) {
-            console.error("Filter recommendation error during draft save:", err);
+            console.error("Filter recommendation error during save:", err);
             setModalErrorMessage(err.message || 'Network error scanning metadata');
             setRecommendationModalMode('error');
         }
@@ -609,6 +615,7 @@ const UploadTopBar = ({
             return;
         }
 
+        setPendingMarkActive(false);
         const { allPresent, missing } = checkFilterCompleteness(formData.datasetFilters || []);
         if (allPresent) {
             // All 3 categories present: offer user opportunity to get more suggestions
@@ -620,7 +627,32 @@ const UploadTopBar = ({
             setModalMissingCategories(missing);
             setRecommendationModalMode('scanning');
             setIsRecommendationModalOpen(true);
-            runScanAndSaveDraft(missing);
+            runScanAndSave({ markActive: false, missing });
+        }
+    };
+
+    const handleMakeActiveClick = () => {
+        if (isSandbox) {
+            alert("Saving to the database is disabled in Sandbox mode. Please use 'Export Progress JSON' to save your work locally.");
+            return;
+        }
+
+        if (isProject) {
+            handleSaveToDatabase({ markActive: true });
+            return;
+        }
+
+        setPendingMarkActive(true);
+        const { allPresent, missing } = checkFilterCompleteness(formData.datasetFilters || []);
+        if (!allPresent) {
+            // Missing required categories (cancer type, data type, or access)
+            setModalMissingCategories(missing);
+            setRecommendationModalMode('scanning');
+            setIsRecommendationModalOpen(true);
+            runScanAndSave({ markActive: true, missing });
+        } else {
+            // Directly make active
+            handleSaveToDatabase({ markActive: true });
         }
     };
 
@@ -668,12 +700,12 @@ const UploadTopBar = ({
                     </button>
                 </div>
             )}
-            <div className="w-full h-12 bg-slate-900 border-b border-slate-800 text-white flex items-center px-6 shadow-lg z-20 relative text-xs font-medium backdrop-blur-md">
+            <div className="w-full min-h-12 py-1.5 bg-slate-900 border-b border-slate-800 text-white flex flex-wrap items-center justify-between gap-2 px-4 lg:px-6 shadow-lg z-20 relative text-xs font-medium backdrop-blur-md">
 
                 {/* Left: Status Badge & Hover Tooltip */}
-                <div className="flex-1 flex items-center space-x-3">
+                <div className="flex items-center space-x-2.5 flex-shrink-0">
                     <div className="group relative flex items-center">
-                        <span className={`inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-bold border ${badgeConfig.bg} shadow-inner transition-all`}>
+                        <span className={`inline-flex items-center whitespace-nowrap px-2.5 py-1 rounded-full text-[11px] font-bold border ${badgeConfig.bg} shadow-inner transition-all`}>
                             <span className={`w-2 h-2 rounded-full ${badgeConfig.dot} mr-1.5`}></span>
                             {badgeConfig.label}
                             <InfoIcon />
@@ -688,7 +720,7 @@ const UploadTopBar = ({
 
                     <button
                         onClick={handleDownloadProgress}
-                        className="flex items-center text-slate-300 hover:text-white hover:bg-slate-800/80 px-2.5 py-1 rounded-lg border border-slate-700/60 transition-all focus:outline-none"
+                        className="flex items-center whitespace-nowrap text-slate-300 hover:text-white hover:bg-slate-800/80 px-2.5 py-1 rounded-lg border border-slate-700/60 transition-all focus:outline-none"
                         title="Export your current progress as a JSON file"
                     >
                         <DownloadIcon />
@@ -721,7 +753,7 @@ const UploadTopBar = ({
                     ) : (
                         <>
                             <button
-                                onClick={() => handleSaveToDatabase({ markActive: true })}
+                                onClick={handleMakeActiveClick}
                                 className="flex items-center bg-emerald-600 hover:bg-emerald-500 text-white px-3.5 py-1.5 rounded-lg shadow-sm font-semibold transition-all focus:outline-none active:scale-95"
                                 title="Publish and make visible on datasets.html and meta.html"
                             >
@@ -788,11 +820,11 @@ const UploadTopBar = ({
                 errorMessage={modalErrorMessage}
                 onProceedScan={() => {
                     setRecommendationModalMode('scanning');
-                    runScanAndSaveDraft([]);
+                    runScanAndSave({ markActive: pendingMarkActive, missing: modalMissingCategories });
                 }}
                 onSkipToSave={() => {
                     setIsRecommendationModalOpen(false);
-                    handleSaveToDatabase({ markActive: false });
+                    handleSaveToDatabase({ markActive: pendingMarkActive });
                 }}
                 onClose={() => setIsRecommendationModalOpen(false)}
             />

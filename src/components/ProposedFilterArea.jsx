@@ -49,10 +49,12 @@ export const ProposedFilterArea = ({
 
     const renderHighlightedSnippet = (snippetText, highlightWord) => {
         if (!snippetText) return null;
-        if (!highlightWord) return snippetText;
+        // Strip backend markdown bold markers (**) so they don't render literally
+        const cleanText = snippetText.replace(/\*\*([^*]+)\*\*/g, '$1');
+        if (!highlightWord) return cleanText;
         try {
             const escaped = highlightWord.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-            const parts = snippetText.split(new RegExp(`(${escaped})`, 'gi'));
+            const parts = cleanText.split(new RegExp(`(${escaped})`, 'gi'));
             return parts.map((part, i) =>
                 part.toLowerCase() === highlightWord.toLowerCase() ? (
                     <mark key={i} className="bg-amber-200/90 text-amber-950 font-bold px-1 py-0.5 rounded not-italic shadow-xs">
@@ -63,7 +65,7 @@ export const ProposedFilterArea = ({
                 )
             );
         } catch {
-            return snippetText;
+            return cleanText;
         }
     };
 

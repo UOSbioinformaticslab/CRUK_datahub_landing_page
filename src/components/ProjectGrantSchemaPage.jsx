@@ -461,17 +461,79 @@ const SchemaPage = () => {
     });
 
     const [localDraftNotice, setLocalDraftNotice] = useState(null);
+    const [incomingLinkNotice, setIncomingLinkNotice] = useState(null);
+    const [pendingFollowupQueue, setPendingFollowupQueue] = useState(null);
 
     useEffect(() => {
         const urlParams = new URLSearchParams(window.location.search);
         const hasIdParam = urlParams.get('id') || urlParams.get('pid');
-        if (hasIdParam) return;
+        if (!hasIdParam) {
+            const stored = getStoredDraft();
+            if (stored && stored.data && Object.keys(stored.data).length > 0) {
+                setLocalDraftNotice(stored);
+            }
+        }
 
-        const stored = getStoredDraft();
-        if (stored && stored.data && Object.keys(stored.data).length > 0) {
-            setLocalDraftNotice(stored);
+        // Read multi-step follow-up queue if present
+        const rawQueue = sessionStorage.getItem('cruk_pending_followups') || localStorage.getItem('cruk_pending_followups');
+        if (rawQueue) {
+            try {
+                const parsed = JSON.parse(rawQueue);
+                if (parsed && Array.isArray(parsed.queue)) {
+                    setPendingFollowupQueue(parsed);
+                }
+            } catch (e) {}
+        }
+
+        const linkDsId = urlParams.get('linkDatasetId');
+        const linkDsTitle = urlParams.get('linkDatasetTitle');
+        if (linkDsId) {
+            const parsedId = parseInt(linkDsId, 10);
+            if (!isNaN(parsedId)) {
+                setFormData(prev => ({
+                    ...prev,
+                    dataset_ids: Array.from(new Set([...(prev.dataset_ids || []), parsedId]))
+                }));
+                const title = linkDsTitle ? decodeURIComponent(linkDsTitle) : `Dataset ID: ${linkDsId}`;
+                setIncomingLinkNotice({ type: 'dataset', id: parsedId, title });
+            }
         }
     }, [getStoredDraft]);
+
+    const handleSkipToNextFollowup = () => {
+        if (!pendingFollowupQueue || !pendingFollowupQueue.queue) return;
+        const remaining = pendingFollowupQueue.queue.filter(q => q !== 'project');
+        if (remaining.length > 0) {
+            const nextItem = remaining[0];
+            const updatedQueue = {
+                ...pendingFollowupQueue,
+                queue: remaining,
+                current: nextItem,
+                currentStepIndex: (pendingFollowupQueue.currentStepIndex || 1) + 1
+            };
+            sessionStorage.setItem('cruk_pending_followups', JSON.stringify(updatedQueue));
+            localStorage.setItem('cruk_pending_followups', JSON.stringify(updatedQueue));
+
+            if (nextItem === 'tool') {
+                window.location.href = `upload_tool.html?linkDatasetId=${pendingFollowupQueue.datasetId}&linkDatasetTitle=${encodeURIComponent(pendingFollowupQueue.datasetTitle)}`;
+            } else if (nextItem === 'publication') {
+                window.location.href = `upload_publications.html?linkDatasetId=${pendingFollowupQueue.datasetId}&linkDatasetTitle=${encodeURIComponent(pendingFollowupQueue.datasetTitle)}`;
+            }
+        } else {
+            sessionStorage.removeItem('cruk_pending_followups');
+            localStorage.removeItem('cruk_pending_followups');
+            window.location.href = `upload.html?id=${pendingFollowupQueue.datasetId}`;
+        }
+    };
+
+    const handleReturnToDataset = () => {
+        const targetId = pendingFollowupQueue?.datasetId || new URLSearchParams(window.location.search).get('linkDatasetId');
+        if (targetId) {
+            window.location.href = `upload.html?id=${targetId}`;
+        } else {
+            window.location.href = `upload_project.html`;
+        }
+    };
 
     const fetchProjects = useCallback(async () => {
         const token = localStorage.getItem('token');
@@ -626,6 +688,46 @@ const SchemaPage = () => {
                     if (res?.id) setFormData(updated);
                     resetDirtyState(updated);
                     fetchProjects();
+
+                    const queuedRaw = sessionStorage.getItem('cruk_pending_followups') || localStorage.getItem('cruk_pending_followups');
+                    if (queuedRaw) {
+                        try {
+                            const queued = JSON.parse(queuedRaw);
+                            if (queued && Array.isArray(queued.queue)) {
+                                const remaining = queued.queue.filter(q => q !== 'project');
+                                if (remaining.length > 0) {
+                                    const next = remaining[0];
+                                    const rest = remaining.slice(1);
+                                    const updatedQ = {
+                                        ...queued,
+                                        queue: rest,
+                                        current: next,
+                                        currentStepIndex: (queued.currentStepIndex || 1) + 1
+                                    };
+                                    sessionStorage.setItem('cruk_pending_followups', JSON.stringify(updatedQ));
+                                    localStorage.setItem('cruk_pending_followups', JSON.stringify(updatedQ));
+
+                                    if (next === 'tool') {
+                                        alert(`Project saved and linked to "${queued.datasetTitle}"!\n\nNext: You also flagged a tool for this dataset. Taking you to the Tool page now...`);
+                                        window.location.href = `upload_tool.html?linkDatasetId=${queued.datasetId}&linkDatasetTitle=${encodeURIComponent(queued.datasetTitle)}`;
+                                        return;
+                                    } else if (next === 'publication') {
+                                        alert(`Project saved and linked to "${queued.datasetTitle}"!\n\nNext: You also flagged a publication for this dataset. Taking you to the Publication page now...`);
+                                        window.location.href = `upload_publications.html?linkDatasetId=${queued.datasetId}&linkDatasetTitle=${encodeURIComponent(queued.datasetTitle)}`;
+                                        return;
+                                    }
+                                } else {
+                                    sessionStorage.removeItem('cruk_pending_followups');
+                                    localStorage.removeItem('cruk_pending_followups');
+                                    alert(`Project saved and linked to "${queued.datasetTitle}"!\n\nAll flagged resources are now registered and linked. Returning to your dataset...`);
+                                    window.location.href = `upload.html?id=${queued.datasetId}`;
+                                    return;
+                                }
+                            }
+                        } catch (e) {
+                            console.warn("Failed processing queued followups:", e);
+                        }
+                    }
                 }}
                 onDeleteSuccess={() => {
                     setFormData({});
@@ -673,6 +775,60 @@ const SchemaPage = () => {
                 onDiscard={handleDiscardAndLeave}
                 recordType="project"
             />
+
+            {pendingFollowupQueue ? (
+                <div className="bg-gradient-to-r from-indigo-900 via-slate-900 to-indigo-950 text-white px-6 py-3 border-b border-indigo-700/50 shadow-md flex flex-col md:flex-row md:items-center justify-between gap-3 animate-fadeIn">
+                    <div className="flex items-center gap-3">
+                        <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-500/30 text-indigo-300 font-bold text-base flex-shrink-0">
+                            🔗
+                        </span>
+                        <div>
+                            <div className="flex items-center gap-2">
+                                <span className="text-[11px] font-bold text-indigo-300 uppercase tracking-wider bg-indigo-800/60 px-2 py-0.5 rounded">
+                                    Dataset Follow-up Queue &bull; Step {pendingFollowupQueue.currentStepIndex || 1} of {pendingFollowupQueue.totalSteps || (pendingFollowupQueue.queue.length + 1)}
+                                </span>
+                                <span className="bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 text-[11px] font-semibold px-2 py-0.5 rounded">
+                                    Pre-linked to: {pendingFollowupQueue.datasetTitle}
+                                </span>
+                            </div>
+                            <p className="text-xs text-slate-300 mt-1">
+                                Creating: <strong>Related Project</strong> {pendingFollowupQueue.queue.filter(q => q !== 'project').length > 0 ? `• Next: ${pendingFollowupQueue.queue.filter(q => q !== 'project').map(q => q === 'tool' ? 'Tool' : 'Publication').join(', ')}` : '• (Final flagged item)'}
+                            </p>
+                        </div>
+                    </div>
+                    <div className="flex items-center gap-2 flex-shrink-0">
+                        {pendingFollowupQueue.queue.filter(q => q !== 'project').length > 0 && (
+                            <button
+                                type="button"
+                                onClick={handleSkipToNextFollowup}
+                                className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold border border-slate-600 transition-all cursor-pointer"
+                                title="Skip project creation and advance to next flagged resource"
+                            >
+                                Skip to Next Flag →
+                            </button>
+                        )}
+                        <button
+                            type="button"
+                            onClick={handleReturnToDataset}
+                            className="px-3 py-1.5 rounded-lg bg-slate-800/80 hover:bg-slate-700/80 text-slate-300 text-xs font-medium border border-slate-700 transition-all cursor-pointer"
+                        >
+                            Return to Dataset
+                        </button>
+                    </div>
+                </div>
+            ) : incomingLinkNotice && (
+                <div className="bg-emerald-50 border-b border-emerald-200 px-6 py-2.5 flex items-center justify-between text-sm text-emerald-900 shadow-xs">
+                    <div className="flex items-center gap-2">
+                        <span className="text-base">🔗</span>
+                        <span>
+                            <strong>Pre-linked from Dataset:</strong> "{incomingLinkNotice.title}". This project is automatically connected to it.
+                        </span>
+                    </div>
+                    <span className="text-xs bg-emerald-100 text-emerald-800 font-semibold px-2 py-0.5 rounded">
+                        Dataset Attached
+                    </span>
+                </div>
+            )}
 
             <div className="flex-grow overflow-hidden h-[calc(100vh-40px)]">
                 <Group orientation="horizontal">
