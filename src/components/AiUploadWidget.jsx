@@ -66,6 +66,7 @@ const AiUploadWidget = ({ formData, onFormChange }) => {
                 payload.append('team_id', activeTeamId);
             }
 
+            const token = localStorage.getItem('token');
             const response = await fetch(`${MICROSERVICE_URL}/api/extract-metadata`, {
                 method: 'POST',
                 headers: {

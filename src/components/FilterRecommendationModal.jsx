@@ -14,10 +14,13 @@ const ANALYSIS_STEPS = [
  */
 export const FilterRecommendationModal = ({
     isOpen,
-    mode = 'prompt', // 'prompt' | 'scanning' | 'complete' | 'error'
+    mode = 'prompt', // 'prompt' | 'scanning' | 'review_pending' | 'complete' | 'error'
     missingCategories = [],
+    pendingCount = 0,
     onProceedScan,
     onSkipToSave,
+    onAcceptAllAndSave,
+    onReviewPending,
     onClose,
     errorMessage = ''
 }) => {
@@ -72,7 +75,11 @@ export const FilterRecommendationModal = ({
                             ✨
                         </span>
                         <h2 className="text-base font-bold tracking-tight">
-                            {mode === 'prompt' ? 'Dataset Filters Check' : 'Automated Filter Recommendation'}
+                            {mode === 'prompt'
+                                ? 'Dataset Filters Check'
+                                : mode === 'review_pending'
+                                    ? 'Recommended Filters Found'
+                                    : 'Automated Filter Recommendation'}
                         </h2>
                     </div>
                     {mode !== 'scanning' && (
@@ -193,6 +200,42 @@ export const FilterRecommendationModal = ({
                             <p className="text-[11px] text-slate-400 text-center italic pt-2">
                                 Deep ontology matching in progress. Please allow a few seconds...
                             </p>
+                        </div>
+                    )}
+
+                    {/* MODE 2B: PENDING SUGGESTIONS REVIEW GATE (Accept All or Review, no Reject All) */}
+                    {mode === 'review_pending' && (
+                        <div className="space-y-4">
+                            <div className="p-4 bg-indigo-50 rounded-xl border border-indigo-200 text-indigo-950 text-xs leading-relaxed flex items-start gap-3">
+                                <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-indigo-100 text-indigo-600 text-sm flex-shrink-0">
+                                    ✨
+                                </span>
+                                <div>
+                                    <p className="font-bold text-sm text-indigo-900 mb-0.5">
+                                        We found {pendingCount} recommended {pendingCount === 1 ? 'filter' : 'filters'}
+                                    </p>
+                                    <p>
+                                        Do you want to accept all of them now and save, or review them individually before saving?
+                                    </p>
+                                </div>
+                            </div>
+
+                            <div className="pt-3 flex items-center justify-end gap-3 border-t border-slate-100">
+                                <button
+                                    type="button"
+                                    onClick={onReviewPending}
+                                    className="px-4 py-2 text-xs font-semibold text-slate-700 hover:text-slate-900 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors"
+                                >
+                                    Review Filters
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={onAcceptAllAndSave}
+                                    className="px-4 py-2 text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-700 rounded-lg shadow-sm hover:shadow transition-all flex items-center gap-1.5"
+                                >
+                                    <span>Accept All &amp; Save</span>
+                                </button>
+                            </div>
                         </div>
                     )}
 

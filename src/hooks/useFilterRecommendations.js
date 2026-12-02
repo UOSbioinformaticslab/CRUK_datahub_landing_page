@@ -6,10 +6,35 @@ import {
 } from '../utils/filterRecommenderUtils';
 import filterTelemetry from '../utils/filterModificationsTelemetry';
 
+const getRejectedStorageKey = (datasetId) =>
+    `cruk_rejected_filters_${datasetId ? String(datasetId) : 'new_draft'}`;
+
+const loadRejectedFromSession = (datasetId) => {
+    try {
+        const raw = sessionStorage.getItem(getRejectedStorageKey(datasetId));
+        if (!raw) return new Set();
+        const parsed = JSON.parse(raw);
+        return Array.isArray(parsed) ? new Set(parsed.map(String)) : new Set();
+    } catch {
+        return new Set();
+    }
+};
+
+const saveRejectedToSession = (datasetId, idSet) => {
+    try {
+        sessionStorage.setItem(
+            getRejectedStorageKey(datasetId),
+            JSON.stringify(Array.from(idSet))
+        );
+    } catch {
+        // Ignore storage quota/availability errors
+    }
+};
+
 /**
  * useFilterRecommendations
  * Encapsulates all state, API interactions, tag deduplication, evidence stripping,
- * and status messaging for automated datasetFilter recommendations.
+ * sessionStorage-backed rejection memory, and automatic background recommendation scans.
  *
  * Keeps SchemaPage.jsx lightweight, modular, and decoupled.
  */
@@ -18,8 +43,20 @@ export const useFilterRecommendations = ({ formData, onFormChange, apiBaseUrl })
     const [isGeneratingSuggestions, setIsGeneratingSuggestions] = useState(false);
     const [suggestionNotice, setSuggestionNotice] = useState(null);
 
+    const resolvedDatasetId = formData?.datasetid || formData?.id || null;
+
     // Persistent registry of all filter IDs accepted in this editing session
     const acceptedFilterIdsRef = useRef(new Set());
+    // SessionStorage-backed registry of filter IDs explicitly dismissed by the user
+    const rejectedFilterIdsRef = useRef(loadRejectedFromSession(resolvedDatasetId));
+    // Tracks last scanned metadata signature to avoid redundant auto-scans
+    const lastScannedSignatureRef = useRef('');
+
+    // Reload rejected IDs whenever switching to a different dataset
+    useEffect(() => {
+        rejectedFilterIdsRef.current = loadRejectedFromSession(resolvedDatasetId);
+        lastScannedSignatureRef.current = '';
+    }, [resolvedDatasetId]);
 
     // Auto-synchronize: whenever active tags change, synchronize accepted registry
     // so that currently active tags are not suggested, but any deleted tags can be re-suggested!
@@ -50,6 +87,9 @@ export const useFilterRecommendations = ({ formData, onFormChange, apiBaseUrl })
     const handleAcceptSuggestion = useCallback((idToAccept) => {
         const strId = String(idToAccept);
         acceptedFilterIdsRef.current.add(strId);
+        if (rejectedFilterIdsRef.current.delete(strId)) {
+            saveRejectedToSession(resolvedDatasetId, rejectedFilterIdsRef.current);
+        }
 
         setSuggestedFilters(prev => {
             const item = prev.find(s => String(s.id) === strId);
@@ -78,6 +118,9 @@ export const useFilterRecommendations = ({ formData, onFormChange, apiBaseUrl })
      */
     const handleDismissSuggestion = useCallback((idToDismiss) => {
         const strId = String(idToDismiss);
+        rejectedFilterIdsRef.current.add(strId);
+        saveRejectedToSession(resolvedDatasetId, rejectedFilterIdsRef.current);
+
         // Record rejection telemetry
         setSuggestedFilters(prev => {
             const dismissedItem = prev.find(s => String(s.id) === strId) || { id: strId };
@@ -89,58 +132,72 @@ export const useFilterRecommendations = ({ formData, onFormChange, apiBaseUrl })
             }
             return remaining;
         });
-    }, []);
+    }, [resolvedDatasetId]);
 
     /**
      * Accepts all active recommendations in bulk.
      * Strips transient evidence, registers IDs, and adds direct recommendations.
+     * Returns the updated datasetFilters array so callers (e.g. Save modal) can use it immediately.
      */
     const handleAcceptAllSuggestions = useCallback(() => {
-        if (!suggestedFilters || suggestedFilters.length === 0) return;
+        const currentTags = formData.datasetFilters || [];
+        if (!suggestedFilters || suggestedFilters.length === 0) return currentTags;
 
         filterTelemetry.recordAcceptAll();
-        suggestedFilters.forEach(s => acceptedFilterIdsRef.current.add(String(s.id)));
-
-        if (onFormChange) {
-            const currentTags = formData.datasetFilters || [];
-            const directClean = suggestedFilters.map(cleanFilterTag).filter(Boolean);
-            const existingTagIds = new Set(currentTags.map(t => String(typeof t === 'object' ? t.id : t)));
-            const allNew = directClean.filter(t => !existingTagIds.has(String(t.id)));
-
-            if (allNew.length > 0) {
-                onFormChange(['datasetFilters'], [...currentTags, ...allNew]);
+        let rejectedChanged = false;
+        suggestedFilters.forEach(s => {
+            const sid = String(s.id);
+            acceptedFilterIdsRef.current.add(sid);
+            if (rejectedFilterIdsRef.current.delete(sid)) {
+                rejectedChanged = true;
             }
+        });
+        if (rejectedChanged) {
+            saveRejectedToSession(resolvedDatasetId, rejectedFilterIdsRef.current);
+        }
+
+        const directClean = suggestedFilters.map(cleanFilterTag).filter(Boolean);
+        const existingTagIds = new Set(currentTags.map(t => String(typeof t === 'object' ? t.id : t)));
+        const allNew = directClean.filter(t => !existingTagIds.has(String(t.id)));
+        const mergedFilters = allNew.length > 0 ? [...currentTags, ...allNew] : currentTags;
+
+        if (onFormChange && allNew.length > 0) {
+            onFormChange(['datasetFilters'], mergedFilters);
         }
 
         setSuggestedFilters([]);
         setSuggestionNotice(null);
-    }, [suggestedFilters, formData.datasetFilters, onFormChange]);
+        return mergedFilters;
+    }, [suggestedFilters, formData.datasetFilters, onFormChange, resolvedDatasetId]);
 
     /**
-     * Dismisses all proposed recommendations in bulk.
+     * Dismisses all proposed recommendations in bulk and records them in sessionStorage.
      */
     const handleDismissAllSuggestions = useCallback(() => {
         filterTelemetry.recordDismissAll(suggestedFilters);
+        suggestedFilters.forEach(s => rejectedFilterIdsRef.current.add(String(s.id)));
+        saveRejectedToSession(resolvedDatasetId, rejectedFilterIdsRef.current);
         setSuggestedFilters([]);
         setSuggestionNotice(null);
-    }, [suggestedFilters]);
+    }, [suggestedFilters, resolvedDatasetId]);
 
     /**
      * Adds externally generated suggestions (e.g. from UploadTopBar draft scan),
-     * strictly deduplicating against active tags and previously accepted IDs.
+     * strictly deduplicating against active tags, previously accepted IDs, and rejected IDs.
      */
     const addSuggestedFilters = useCallback((newSuggestions = []) => {
         filterTelemetry.recordSuggestions(newSuggestions);
-        const activeAndAcceptedIds = new Set([
+        const excludedIds = new Set([
             ...(formData.datasetFilters || []).map(t => String(typeof t === 'object' ? t.id : t)),
-            ...Array.from(acceptedFilterIdsRef.current)
+            ...Array.from(acceptedFilterIdsRef.current),
+            ...Array.from(rejectedFilterIdsRef.current)
         ]);
 
         setSuggestedFilters(prev => {
             const existingSuggIds = new Set(prev.map(p => String(p.id)));
-            const novel = (newSuggestions || []).filter(f => 
-                f && 
-                !activeAndAcceptedIds.has(String(f.id)) && 
+            const novel = (newSuggestions || []).filter(f =>
+                f &&
+                !excludedIds.has(String(f.id)) &&
                 !existingSuggIds.has(String(f.id))
             );
             return [...prev, ...novel];
@@ -149,11 +206,13 @@ export const useFilterRecommendations = ({ formData, onFormChange, apiBaseUrl })
 
     /**
      * Calls the recommendation API endpoint to scan metadata and extract suggestions.
-     * Guaranteed never to re-offer tags that are active or were already accepted.
+     * Guaranteed never to re-offer tags that are active, accepted, or previously rejected in this session.
      */
-    const handleGenerateSuggestions = useCallback(async () => {
+    const handleGenerateSuggestions = useCallback(async ({ silent = false } = {}) => {
         setIsGeneratingSuggestions(true);
-        setSuggestionNotice(null);
+        if (!silent) {
+            setSuggestionNotice(null);
+        }
 
         try {
             const token = localStorage.getItem('token');
@@ -168,31 +227,39 @@ export const useFilterRecommendations = ({ formData, onFormChange, apiBaseUrl })
             const directList = incoming.suggestions || (Array.isArray(incoming) ? incoming : []);
             filterTelemetry.recordSuggestions(directList);
 
-            // Deduplicate direct suggestions against already active tags AND accepted tags
+            const excludedIds = [
+                ...Array.from(acceptedFilterIdsRef.current),
+                ...Array.from(rejectedFilterIdsRef.current)
+            ];
+
+            // Deduplicate direct suggestions against active, accepted, and rejected tags
             const filteredNew = deduplicateFilters(
                 formData.datasetFilters,
                 directList,
-                Array.from(acceptedFilterIdsRef.current)
+                excludedIds
             );
 
             if (filteredNew.length === 0) {
-                const hasText = Boolean(
-                    formData?.summary?.title ||
-                    formData?.summary?.abstract ||
-                    formData?.documentation?.description
-                );
-                setSuggestionNotice({
-                    type: 'info',
-                    message: hasText
-                        ? 'No additional new filter suggestions found based on current metadata.'
-                        : 'No study text found yet. Please enter a title, abstract, or documentation before auto-generating suggestions.'
-                });
+                if (!silent) {
+                    const hasText = Boolean(
+                        formData?.summary?.title ||
+                        formData?.summary?.abstract ||
+                        formData?.documentation?.description
+                    );
+                    setSuggestionNotice({
+                        type: 'info',
+                        message: hasText
+                            ? 'No additional new filter suggestions found based on current metadata.'
+                            : 'No study text found yet. Please enter a title, abstract, or documentation before auto-generating suggestions.'
+                    });
+                }
             } else {
                 setSuggestedFilters(prev => {
                     const existingSuggIds = new Set(prev.map(p => String(p.id)));
-                    const novel = filteredNew.filter(f => 
-                        !existingSuggIds.has(String(f.id)) && 
-                        !acceptedFilterIdsRef.current.has(String(f.id))
+                    const novel = filteredNew.filter(f =>
+                        !existingSuggIds.has(String(f.id)) &&
+                        !acceptedFilterIdsRef.current.has(String(f.id)) &&
+                        !rejectedFilterIdsRef.current.has(String(f.id))
                     );
                     return [...prev, ...novel];
                 });
@@ -203,14 +270,60 @@ export const useFilterRecommendations = ({ formData, onFormChange, apiBaseUrl })
             }
         } catch (err) {
             console.error("Filter recommendation error:", err);
-            setSuggestionNotice({
-                type: 'error',
-                message: `Recommendation notice: ${err.message}`
-            });
+            if (!silent) {
+                setSuggestionNotice({
+                    type: 'error',
+                    message: `Recommendation notice: ${err.message}`
+                });
+            }
         } finally {
             setIsGeneratingSuggestions(false);
         }
     }, [formData, apiBaseUrl]);
+
+    // Default auto-population: automatically scan metadata in the background as text changes,
+    // staging suggestions for review without silently committing them to datasetFilters.
+    useEffect(() => {
+        const hasText = Boolean(
+            formData?.summary?.title?.trim() ||
+            formData?.summary?.abstract?.trim() ||
+            formData?.summary?.description?.trim() ||
+            formData?.documentation?.description?.trim()
+        );
+        if (!hasText) return;
+
+        const signature = JSON.stringify({
+            id: resolvedDatasetId,
+            summary: formData?.summary,
+            documentation: formData?.documentation,
+            otherDataTypes: formData?.otherDataTypes,
+            accessibility: formData?.accessibility,
+            coverage: formData?.coverage,
+            enrichmentAndLinkage: formData?.enrichmentAndLinkage
+        });
+
+        if (signature === lastScannedSignatureRef.current) return;
+
+        const timer = setTimeout(() => {
+            lastScannedSignatureRef.current = signature;
+            handleGenerateSuggestions({ silent: true });
+        }, 1500);
+
+        return () => clearTimeout(timer);
+    }, [
+        resolvedDatasetId,
+        formData?.summary,
+        formData?.documentation,
+        formData?.otherDataTypes,
+        formData?.accessibility,
+        formData?.coverage,
+        formData?.enrichmentAndLinkage,
+        handleGenerateSuggestions
+    ]);
+
+    const getRejectedFilterIds = useCallback(() => {
+        return Array.from(rejectedFilterIdsRef.current);
+    }, []);
 
     /**
      * Resets recommendation state (e.g. when switching datasets).
@@ -233,7 +346,8 @@ export const useFilterRecommendations = ({ formData, onFormChange, apiBaseUrl })
         handleAcceptAllSuggestions,
         handleDismissAllSuggestions,
         addSuggestedFilters,
-        clearSuggestedFilters
+        clearSuggestedFilters,
+        getRejectedFilterIds
     };
 };
 

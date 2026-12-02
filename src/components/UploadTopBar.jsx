@@ -45,6 +45,8 @@ const UploadTopBar = ({
     onSaveSuccess,
     suggestedFilters = [],
     onSuggestionsGenerated,
+    onAcceptAllSuggestions,
+    getRejectedFilterIds,
     onNavigateToSection
 }) => {
     const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
@@ -377,7 +379,7 @@ const UploadTopBar = ({
         }
     };
 
-    const handleSaveToDatabase = async ({ markActive = false, unpublish = false, silent = false, hasNewSuggestions = false } = {}) => {
+    const handleSaveToDatabase = async ({ markActive = false, unpublish = false, silent = false, hasNewSuggestions = false, overrideFilters = null } = {}) => {
         try {
             if (isSandbox) {
                 alert("Saving to the database is disabled in Sandbox mode. Please use 'Export Progress JSON' to save your work locally.");
@@ -399,7 +401,10 @@ const UploadTopBar = ({
 
             const endpoint = isUpdate ? `${baseEndpoint}${existingId}` : baseEndpoint;
 
-            let processedData = associateIcons(formData, prefixIconMapping);
+            const dataToProcess = overrideFilters
+                ? { ...formData, datasetFilters: overrideFilters }
+                : formData;
+            let processedData = associateIcons(dataToProcess, prefixIconMapping);
             const filters = processedData.datasetFilters || [];
 
             const tops = filters.filter(f => f.id?.startsWith("0_0_0")).map(f => f.label);
@@ -571,31 +576,25 @@ const UploadTopBar = ({
             const incomingSuggestions = data.suggestions || [];
             filterTelemetry.recordSuggestions(incomingSuggestions);
 
-            // Deduplicate incoming suggestions against filters already active
-            const activeIds = new Set((formData.datasetFilters || []).map(f => typeof f === 'object' ? f.id : f));
-            const novelSuggestions = incomingSuggestions.filter(s => !activeIds.has(s.id));
+            // Deduplicate incoming suggestions against active filters and session-rejected filters
+            const activeIds = new Set((formData.datasetFilters || []).map(f => String(typeof f === 'object' ? f.id : f)));
+            const rejectedIds = new Set((getRejectedFilterIds ? getRejectedFilterIds() : []).map(String));
+            const novelSuggestions = incomingSuggestions.filter(
+                s => s && !activeIds.has(String(s.id)) && !rejectedIds.has(String(s.id))
+            );
 
-            if (onSuggestionsGenerated) {
-                onSuggestionsGenerated(novelSuggestions);
-            }
-            if (onNavigateToSection) {
-                onNavigateToSection('datasetFilters');
+            if (novelSuggestions.length > 0) {
+                if (onSuggestionsGenerated) {
+                    onSuggestionsGenerated(novelSuggestions);
+                }
+                setRecommendationModalMode('review_pending');
+                return;
             }
 
             setIsRecommendationModalOpen(false);
-
-            // Save without modifying schema (recommendations kept in-memory)
             await handleSaveToDatabase({
-                markActive: Boolean(markActive),
-                silent: true,
-                hasNewSuggestions: novelSuggestions.length > 0
+                markActive: Boolean(markActive)
             });
-
-            if (novelSuggestions.length > 0) {
-                alert(`Dataset saved! We found ${novelSuggestions.length} recommended filter tags.\n\nPlease review them in the Dataset Filters section below before proceeding to any flagged items.`);
-            } else {
-                alert(`Dataset saved! (No new filter recommendations were identified).`);
-            }
 
         } catch (err) {
             console.error("Filter recommendation error during save:", err);
@@ -616,6 +615,12 @@ const UploadTopBar = ({
         }
 
         setPendingMarkActive(false);
+        if (suggestedFilters && suggestedFilters.length > 0) {
+            setRecommendationModalMode('review_pending');
+            setIsRecommendationModalOpen(true);
+            return;
+        }
+
         const { allPresent, missing } = checkFilterCompleteness(formData.datasetFilters || []);
         if (allPresent) {
             // All 3 categories present: offer user opportunity to get more suggestions
@@ -643,6 +648,12 @@ const UploadTopBar = ({
         }
 
         setPendingMarkActive(true);
+        if (suggestedFilters && suggestedFilters.length > 0) {
+            setRecommendationModalMode('review_pending');
+            setIsRecommendationModalOpen(true);
+            return;
+        }
+
         const { allPresent, missing } = checkFilterCompleteness(formData.datasetFilters || []);
         if (!allPresent) {
             // Missing required categories (cancer type, data type, or access)
@@ -817,6 +828,7 @@ const UploadTopBar = ({
                 isOpen={isRecommendationModalOpen}
                 mode={recommendationModalMode}
                 missingCategories={modalMissingCategories}
+                pendingCount={suggestedFilters.length}
                 errorMessage={modalErrorMessage}
                 onProceedScan={() => {
                     setRecommendationModalMode('scanning');
@@ -825,6 +837,17 @@ const UploadTopBar = ({
                 onSkipToSave={() => {
                     setIsRecommendationModalOpen(false);
                     handleSaveToDatabase({ markActive: pendingMarkActive });
+                }}
+                onAcceptAllAndSave={() => {
+                    const mergedFilters = onAcceptAllSuggestions ? onAcceptAllSuggestions() : null;
+                    setIsRecommendationModalOpen(false);
+                    handleSaveToDatabase({ markActive: pendingMarkActive, overrideFilters: mergedFilters });
+                }}
+                onReviewPending={() => {
+                    setIsRecommendationModalOpen(false);
+                    if (onNavigateToSection) {
+                        onNavigateToSection('datasetFilters');
+                    }
                 }}
                 onClose={() => setIsRecommendationModalOpen(false)}
             />

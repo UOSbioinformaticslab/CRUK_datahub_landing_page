@@ -2020,7 +2020,8 @@ const SchemaPage = () => {
         handleAcceptAllSuggestions,
         handleDismissAllSuggestions,
         addSuggestedFilters,
-        clearSuggestedFilters
+        clearSuggestedFilters,
+        getRejectedFilterIds
     } = useFilterRecommendations({
         formData,
         onFormChange: handleDataChange,
@@ -2455,6 +2456,9 @@ return (
                     addSuggestedFilters(newSuggestions);
                     handleNavChange('datasetFilters');
                 }}
+                onAcceptAllSuggestions={handleAcceptAllSuggestions}
+                getRejectedFilterIds={getRejectedFilterIds}
+                onNavigateToSection={handleNavChange}
                 onSaveSuccess={(result, processedData, { hasNewSuggestions } = {}) => {
                     setDatasetStatus({ active: result.active, has_draft: result.has_draft, status: result.status });
                     fetchDatasets();
