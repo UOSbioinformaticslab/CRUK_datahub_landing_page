@@ -44,27 +44,46 @@ const AiUploadWidget = ({ formData, onFormChange }) => {
             return;
         }
 
+        const MAX_UPLOAD_BYTES = 50 * 1024 * 1024;
+        if (file.size > MAX_UPLOAD_BYTES) {
+            setErrorMsg("File exceeds the 50 MB upload limit.");
+            setProcessingState('error');
+            return;
+        }
+
         setProcessingState('processing');
         setErrorMsg(null);
 
         try {
+            const token = localStorage.getItem('token');
+            const activeTeamId = localStorage.getItem('activeTeamId');
             const payload = new FormData();
             payload.append('file', file);
             if (formData) {
                 payload.append('current_form_data', JSON.stringify(formData));
             }
+            if (activeTeamId) {
+                payload.append('team_id', activeTeamId);
+            }
 
             const response = await fetch(`${MICROSERVICE_URL}/api/extract-metadata`, {
                 method: 'POST',
                 headers: {
-                    'X-Is-Sandbox': isSandbox ? 'true' : 'false'
+                    'X-Is-Sandbox': isSandbox ? 'true' : 'false',
+                    ...(token ? { 'Authorization': `Bearer ${token}` } : {})
                 },
                 body: payload
             });
 
             if (!response.ok) {
-                const errData = await response.json();
-                throw new Error(errData.detail || 'Failed to extract metadata');
+                let errMsg = `Failed to extract metadata (HTTP ${response.status})`;
+                try {
+                    const errData = await response.json();
+                    errMsg = errData.detail || errData.message || errMsg;
+                } catch {
+                    // Non-JSON error response
+                }
+                throw new Error(errMsg);
             }
 
             const data = await response.json();
@@ -105,10 +124,16 @@ const AiUploadWidget = ({ formData, onFormChange }) => {
     };
 
     const setNestedValue = (obj, path, value) => {
+        if (!Array.isArray(path) || path.length === 0) return;
+        const FORBIDDEN_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+        if (path.some(seg => FORBIDDEN_KEYS.has(String(seg)))) return;
         let current = obj;
         for (let i = 0; i < path.length - 1; i++) {
-            if (!current[path[i]]) current[path[i]] = {};
-            current = current[path[i]];
+            const key = path[i];
+            if (!Object.prototype.hasOwnProperty.call(current, key) || typeof current[key] !== 'object' || current[key] === null) {
+                current[key] = {};
+            }
+            current = current[key];
         }
         current[path[path.length - 1]] = value;
     };
