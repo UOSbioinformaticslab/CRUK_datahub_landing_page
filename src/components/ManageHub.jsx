@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { ErrorLogsTab } from './ErrorLogsTab.jsx';
 import { AdminAnalyticsTab } from './AdminAnalyticsTab.jsx';
 import FilterTelemetryTab from './FilterTelemetryTab.jsx';
+import uiHelpCopy from '../utils/uiHelpCopy.json';
 import FocusLock from 'react-focus-lock';
 
 const API_BASE_URL = import.meta.env.VITE_BACKEND_URL || "http://localhost:8000";
@@ -292,14 +293,30 @@ export const ManageHub = () => {
             {success && <div className="mb-4 p-4 bg-green-50 text-green-700 border border-green-200 rounded">{success}</div>}
 
             {/* TABS */}
-            <div role="tablist" className="flex border-b mb-6 overflow-x-auto">
+            <div role="tablist" className="flex flex-wrap border-b mb-6">
                 <button role="tab" aria-selected={activeTab === 'users'} className={`py-2 px-6 font-medium whitespace-nowrap ${activeTab === 'users' ? 'border-b-2 border-blue-600 text-blue-600' : 'text-gray-500 hover:text-gray-700'}`} onClick={() => setActiveTab('users')}>Users</button>
                 <button role="tab" aria-selected={activeTab === 'teams'} className={`py-2 px-6 font-medium whitespace-nowrap ${activeTab === 'teams' ? 'border-b-2 border-blue-600 text-blue-600' : 'text-gray-500 hover:text-gray-700'}`} onClick={() => setActiveTab('teams')}>Teams</button>
                 <button role="tab" aria-selected={activeTab === 'links'} className={`py-2 px-6 font-medium whitespace-nowrap ${activeTab === 'links' ? 'border-b-2 border-blue-600 text-blue-600' : 'text-gray-500 hover:text-gray-700'}`} onClick={() => setActiveTab('links')}>User-Team Links</button>
                 <button role="tab" aria-selected={activeTab === 'notifications'} className={`py-2 px-6 font-medium whitespace-nowrap ${activeTab === 'notifications' ? 'border-b-2 border-blue-600 text-blue-600' : 'text-gray-500 hover:text-gray-700'}`} onClick={() => setActiveTab('notifications')}>Notifications</button>
                 <button role="tab" aria-selected={activeTab === 'errors'} className={`py-2 px-6 font-medium whitespace-nowrap ${activeTab === 'errors' ? 'border-b-2 border-blue-600 text-blue-600' : 'text-gray-500 hover:text-gray-700'}`} onClick={() => setActiveTab('errors')}>Error Logs</button>
                 <button role="tab" aria-selected={activeTab === 'analytics'} className={`py-2 px-6 font-medium whitespace-nowrap ${activeTab === 'analytics' ? 'border-b-2 border-[#E40085] text-[#E40085]' : 'text-gray-500 hover:text-gray-700'}`} onClick={() => setActiveTab('analytics')}>AI Analytics</button>
-                <button role="tab" aria-selected={activeTab === 'filter-telemetry'} className={`py-2 px-6 font-medium whitespace-nowrap ${activeTab === 'filter-telemetry' ? 'border-b-2 border-indigo-600 text-indigo-700 font-bold' : 'text-gray-500 hover:text-gray-700'}`} onClick={() => setActiveTab('filter-telemetry')}>Filter Telemetry</button>
+                <div className="relative group flex items-center">
+                    <button
+                        role="tab"
+                        aria-selected={activeTab === 'filter-telemetry'}
+                        className={`py-2 px-6 font-medium whitespace-nowrap flex items-center gap-1.5 ${activeTab === 'filter-telemetry' ? 'border-b-2 border-indigo-600 text-indigo-700 font-bold' : 'text-gray-500 hover:text-gray-700'}`}
+                        onClick={() => setActiveTab('filter-telemetry')}
+                    >
+                        <span>Filter Telemetry</span>
+                        <span className="text-[11px] text-gray-400 group-hover:text-indigo-600" aria-hidden="true">ⓘ</span>
+                    </button>
+                    <div
+                        role="tooltip"
+                        className="pointer-events-none opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity duration-100 absolute left-0 top-full mt-1.5 w-72 p-2.5 rounded-lg bg-white text-slate-900 border border-slate-300 text-xs leading-snug shadow-lg z-50"
+                    >
+                        {uiHelpCopy.manageHub.filterTelemetryTooltip}
+                    </div>
+                </div>
             </div>
 
             {loading ? (
@@ -385,7 +402,7 @@ export const ManageHub = () => {
                                                         checked={user.is_admin || false}
                                                         onChange={() => handleToggleAdmin(user.id, user.is_admin || false)}
                                                         className="h-4 w-4 text-blue-600 focus:ring-blue-500 border-gray-300 rounded cursor-pointer"
-                                                        title="Toggle Admin Status"
+                                                        title={uiHelpCopy.manageHub.toggleAdminTitle}
                                                     />
                                                 </td>
                                                 <td className="p-3 text-right">
@@ -596,7 +613,7 @@ export const ManageHub = () => {
                                                                 checked={isTeamAdmin}
                                                                 onChange={() => handleToggleTeamAdmin(user.id, teamId, isTeamAdmin)}
                                                                 className="h-4 w-4 text-blue-600 focus:ring-blue-500 border-gray-300 rounded cursor-pointer"
-                                                                title="Toggle Team Admin Status"
+                                                                title={uiHelpCopy.manageHub.toggleTeamAdminTitle}
                                                             />
                                                         </td>
                                                         <td className="p-3 text-right">

@@ -1,0 +1,72 @@
+{
+  "manageHub": {
+    "filterTelemetryTooltip": "Monitor how the automated filter recommender performs, inspect rejected or manually added filters, and audit ICD-O topography and histology regex coverage.",
+    "toggleAdminTitle": "Toggle Admin Status",
+    "toggleTeamAdminTitle": "Toggle Team Admin Status"
+  },
+  "filterTelemetry": {
+    "headerSummary": {
+      "whatIsShown": "The Website automatically recommends filters when metadata is uploaded. To ensure that this feature is accurate, you can view filter recommendations that have been rejected, filters that have been manually added, and the regex expressions that are used to determine the cancer types.",
+      "whyItMatters": "By keeping an eye on rejections and manual additions, and adjusting the filters accordingly you can improve the regex ruleset over time.",
+      "howToUse": "Switch between the three tabs below to inspect rejected recommendations, review manually added blind spots, or query and test the ICD-O topography and histology regex rules directly."
+    },
+    "refreshTitle": "Refresh Telemetry Data",
+    "draftRuleTitle": "Draft a regex rule for filter_rules.json to automatically detect this filter",
+    "closeDrawerTitle": "Close drawer (Esc)",
+    "tabs": {
+      "rejections": {
+        "tooltip": "Shows recommended filters that custodians dismissed or rejected, ranked by frequency, so you can tighten false-positive regex rules.",
+        "whatIsShown": "Filters suggested by the recommender that custodians explicitly dismissed, ranked by rejection count along with the affected datasets and matched text snippets.",
+        "thePoint": "High rejection counts highlight overly broad or ambiguous regex rules (such as false positives) that need tighter negative_pattern guards.",
+        "howToInteract": "Filter by timeframe or search term, expand a card to see which datasets triggered it, and click a dataset to inspect its metadata alongside the exact rule JSON."
+      },
+      "additions": {
+        "tooltip": "Shows filters that custodians added manually because the recommender missed them, helping you draft new regex rules for filter_rules.json.",
+        "whatIsShown": "Filter tags that custodians added by hand because the automated recommender did not suggest them.",
+        "thePoint": "These represent blind spots in filter_rules.json where synonyms, acronyms, or ICD-O designations are missing.",
+        "howToInteract": "Search or filter by timeframe, inspect the datasets where each tag was added, and use the rule drafting button to generate a starter regex rule for filter_rules.json."
+      },
+      "coverage": {
+        "tooltip": "Check and test the exact regex rules used to identify the 142 ICD-O topography filters and 49 ICD-O histology morphology groups.",
+        "whatIsShown": "The Cancer filters are driven by matching text against 142 ICD-O topography filters (18 groups and 124 Cxx sub-codes) and 49 ICD-O histology morphology groups.",
+        "thePoint": "Here you can check the exact regex used to identify specific codes.",
+        "howToInteract": "If a cancer filter is often being rejected or added, check the regex here and test sample text live. Changes to the regex should be made via the website support team."
+      }
+    }
+  },
+  "uploadTopBar": {
+    "exportProgressTitle": "Export your current progress as a JSON file",
+    "sandboxPublishTitle": "Publishing to database is disabled in Sandbox mode",
+    "sandboxDraftTitle": "Saving drafts to database is disabled in Sandbox mode. Use 'Export Progress JSON' instead.",
+    "makeActiveTitle": "Publish and make visible on datasets.html and meta.html",
+    "saveDraftTitle": "Save working progress as a draft",
+    "unpublishTitle": "Unpublish dataset from public view",
+    "deleteRecordTitle": "Permanently delete this record"
+  },
+  "filterRecommender": {
+    "scanMetadataTitle": "Scan metadata and auto-generate recommended filters",
+    "acceptAllTitle": "Accept all recommended filters",
+    "dismissAllTitle": "Dismiss all recommendations"
+  },
+  "filterApp": {
+    "toggleLogicTitle": "Click text to toggle AND/OR",
+    "panCancerTitle": "Applies to multiple cancer types",
+    "crukTermsTitle": "CRUK Cancer Terms",
+    "tcgaTermsTitle": "TCGA Terms",
+    "snomedTitle": "SNOMED-CT",
+    "icdOTitle": "ICD-O Classification"
+  },
+  "assistantPane": {
+    "downloadTemplateTitle": "Download a template example metadata JSON file",
+    "downloadGuideTitle": "Download the official CRUK Datahub PDF user guide"
+  },
+  "chatWidget": {
+    "clearChatTitle": "Clear Chat",
+    "minimizeTitle": "Minimize"
+  },
+  "floatingFeedback": {
+    "openFormTitle": "Open Feedback Form",
+    "closeFormTitle": "Close feedback form",
+    "buttonTitle": "Feedback on the CRUK Metadata Hub"
+  }
+}

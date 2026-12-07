@@ -1,9 +1,11 @@
 import React, { useState, useEffect, useCallback } from 'react';
+import TopographyRuleCoveragePanel from './TopographyRuleCoveragePanel.jsx';
+import uiHelpCopy from '../utils/uiHelpCopy.json';
 
 const MIDDLELAYER_URL = (import.meta.env.VITE_MIDDLELAYER_URL || "http://localhost:8002").replace(/\/+$/, '');
 
 const FilterTelemetryTab = () => {
-    const [activeSubTab, setActiveSubTab] = useState('rejections'); // 'rejections' | 'additions'
+    const [activeSubTab, setActiveSubTab] = useState('rejections'); // 'rejections' | 'additions' | 'coverage'
     const [timeframe, setTimeframe] = useState('30d'); // '7d' | '30d' | 'all'
     const [isLoading, setIsLoading] = useState(false);
     const [errorMessage, setErrorMessage] = useState('');
@@ -299,14 +301,13 @@ const FilterTelemetryTab = () => {
             {/* Top Header */}
             <div className="p-6 border-b border-gray-200 bg-gray-50/50 flex flex-wrap items-center justify-between gap-4">
                 <div>
-                    <h2 className="text-xl font-bold text-[var(--cruk-darkblue)] flex items-center gap-2">
-                        Filter Modification Telemetry & Recommender Feedback
-                        <span className="text-xs uppercase font-semibold px-2.5 py-0.5 rounded-full bg-blue-100 text-blue-800 border border-blue-200">
-                            Admin Telemetry
-                        </span>
+                    <h2 className="text-xl font-bold text-[var(--cruk-darkblue)]">
+                        Filter Telemetry
                     </h2>
-                    <p className="text-sm text-gray-600 mt-1">
-                        Inspect why custodians rejected automated filter recommendations and review taxonomy terms added by hand.
+                    <p className="text-sm text-gray-600 mt-1 max-w-4xl">
+                        <strong>What is shown:</strong> {uiHelpCopy.filterTelemetry.headerSummary.whatIsShown}{' '}
+                        <strong>Why it matters:</strong> {uiHelpCopy.filterTelemetry.headerSummary.whyItMatters}{' '}
+                        <strong>How to use:</strong> {uiHelpCopy.filterTelemetry.headerSummary.howToUse}
                     </p>
                 </div>
 
@@ -315,7 +316,7 @@ const FilterTelemetryTab = () => {
                         onClick={fetchData}
                         disabled={isLoading}
                         className="p-2 rounded-lg text-gray-600 hover:text-gray-900 hover:bg-gray-100 transition-all border border-gray-300 bg-white shadow-sm flex items-center gap-1.5 text-xs font-medium"
-                        title="Refresh Telemetry Data"
+                        title={uiHelpCopy.filterTelemetry.refreshTitle}
                     >
                         <svg className={`w-4 h-4 ${isLoading ? 'animate-spin text-blue-600' : ''}`} fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path></svg>
                         Refresh
@@ -328,39 +329,78 @@ const FilterTelemetryTab = () => {
                 
                 {/* Rejections vs Additions Sub-tabs */}
                 <div className="flex items-center space-x-2 bg-gray-100 p-1 rounded-lg border border-gray-200">
-                    <button
-                        onClick={() => setActiveSubTab('rejections')}
-                        className={`px-3 py-1.5 rounded-md font-medium text-xs transition-all flex items-center gap-1.5 ${
-                            activeSubTab === 'rejections'
-                                ? 'bg-white text-rose-700 shadow-sm border border-gray-200 font-semibold'
-                                : 'text-gray-600 hover:text-gray-900'
-                        }`}
-                    >
-                        <span className="w-2 h-2 rounded-full bg-rose-500"></span>
-                        Rejected Filters
-                        {rejectionsData && (
-                            <span className="ml-1 px-1.5 py-0.2 rounded-full text-[10px] bg-rose-100 text-rose-800 font-bold">
-                                {rejectionsData.total_rejections}
-                            </span>
-                        )}
-                    </button>
+                    <div className="relative group">
+                        <button
+                            onClick={() => setActiveSubTab('rejections')}
+                            className={`px-3 py-1.5 rounded-md font-medium text-xs transition-all flex items-center gap-1.5 ${
+                                activeSubTab === 'rejections'
+                                    ? 'bg-white text-rose-700 shadow-sm border border-gray-200 font-semibold'
+                                    : 'text-gray-600 hover:text-gray-900'
+                            }`}
+                        >
+                            <span className="w-2 h-2 rounded-full bg-rose-500"></span>
+                            Rejected Filters
+                            {rejectionsData && (
+                                <span className="ml-1 px-1.5 py-0.2 rounded-full text-[10px] bg-rose-100 text-rose-800 font-bold">
+                                    {rejectionsData.total_rejections}
+                                </span>
+                            )}
+                            <span className="text-[11px] text-gray-400 group-hover:text-rose-600" aria-hidden="true">ⓘ</span>
+                        </button>
+                        <div
+                            role="tooltip"
+                            className="pointer-events-none opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity duration-100 absolute left-0 top-full mt-2 w-72 p-2.5 rounded-lg bg-white text-slate-900 border border-slate-300 text-xs leading-snug shadow-lg z-50"
+                        >
+                            {uiHelpCopy.filterTelemetry.tabs.rejections.tooltip}
+                        </div>
+                    </div>
 
-                    <button
-                        onClick={() => setActiveSubTab('additions')}
-                        className={`px-3 py-1.5 rounded-md font-medium text-xs transition-all flex items-center gap-1.5 ${
-                            activeSubTab === 'additions'
-                                ? 'bg-white text-emerald-700 shadow-sm border border-gray-200 font-semibold'
-                                : 'text-gray-600 hover:text-gray-900'
-                        }`}
-                    >
-                        <span className="w-2 h-2 rounded-full bg-emerald-500"></span>
-                        Manual Additions (AI Blind Spots)
-                        {additionsData && (
-                            <span className="ml-1 px-1.5 py-0.2 rounded-full text-[10px] bg-emerald-100 text-emerald-800 font-bold">
-                                {additionsData.total_manual_additions}
-                            </span>
-                        )}
-                    </button>
+                    <div className="relative group">
+                        <button
+                            onClick={() => setActiveSubTab('additions')}
+                            className={`px-3 py-1.5 rounded-md font-medium text-xs transition-all flex items-center gap-1.5 ${
+                                activeSubTab === 'additions'
+                                    ? 'bg-white text-emerald-700 shadow-sm border border-gray-200 font-semibold'
+                                    : 'text-gray-600 hover:text-gray-900'
+                            }`}
+                        >
+                            <span className="w-2 h-2 rounded-full bg-emerald-500"></span>
+                            Manual Additions (AI Blind Spots)
+                            {additionsData && (
+                                <span className="ml-1 px-1.5 py-0.2 rounded-full text-[10px] bg-emerald-100 text-emerald-800 font-bold">
+                                    {additionsData.total_manual_additions}
+                                </span>
+                            )}
+                            <span className="text-[11px] text-gray-400 group-hover:text-emerald-600" aria-hidden="true">ⓘ</span>
+                        </button>
+                        <div
+                            role="tooltip"
+                            className="pointer-events-none opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity duration-100 absolute left-0 top-full mt-2 w-72 p-2.5 rounded-lg bg-white text-slate-900 border border-slate-300 text-xs leading-snug shadow-lg z-50"
+                        >
+                            {uiHelpCopy.filterTelemetry.tabs.additions.tooltip}
+                        </div>
+                    </div>
+
+                    <div className="relative group">
+                        <button
+                            onClick={() => setActiveSubTab('coverage')}
+                            className={`px-3 py-1.5 rounded-md font-medium text-xs transition-all flex items-center gap-1.5 ${
+                                activeSubTab === 'coverage'
+                                    ? 'bg-white text-indigo-700 shadow-sm border border-gray-200 font-semibold'
+                                    : 'text-gray-600 hover:text-gray-900'
+                            }`}
+                        >
+                            <span className="w-2 h-2 rounded-full bg-indigo-500"></span>
+                            Rules for Filter Automation
+                            <span className="text-[11px] text-gray-400 group-hover:text-indigo-600" aria-hidden="true">ⓘ</span>
+                        </button>
+                        <div
+                            role="tooltip"
+                            className="pointer-events-none opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity duration-100 absolute left-0 top-full mt-2 w-72 p-2.5 rounded-lg bg-white text-slate-900 border border-slate-300 text-xs leading-snug shadow-lg z-50"
+                        >
+                            {uiHelpCopy.filterTelemetry.tabs.coverage.tooltip}
+                        </div>
+                    </div>
                 </div>
 
                 {/* Filter Controls & Search */}
@@ -449,6 +489,11 @@ const FilterTelemetryTab = () => {
                 {/* TAB 1: REJECTIONS */}
                 {activeSubTab === 'rejections' && (
                     <div className="space-y-3">
+                        <p className="text-xs text-rose-950 bg-rose-50/70 border border-rose-200 rounded-lg p-3 leading-relaxed">
+                            <strong>What is shown:</strong> {uiHelpCopy.filterTelemetry.tabs.rejections.whatIsShown}{' '}
+                            <strong>The point:</strong> {uiHelpCopy.filterTelemetry.tabs.rejections.thePoint}{' '}
+                            <strong>How to interact:</strong> {uiHelpCopy.filterTelemetry.tabs.rejections.howToInteract}
+                        </p>
                         <div className="flex items-center justify-between text-xs text-gray-500 pb-1 border-b border-gray-100">
                             <span>Showing <strong>{filteredRejections.length}</strong> rejected filter types ({rejectionsData?.total_rejections || 0} total dismissals)</span>
                             <span>Ranked by highest rejection frequency</span>
@@ -578,6 +623,11 @@ const FilterTelemetryTab = () => {
                 {/* TAB 2: MANUAL ADDITIONS */}
                 {activeSubTab === 'additions' && (
                     <div className="space-y-3">
+                        <p className="text-xs text-emerald-950 bg-emerald-50/70 border border-emerald-200 rounded-lg p-3 leading-relaxed">
+                            <strong>What is shown:</strong> {uiHelpCopy.filterTelemetry.tabs.additions.whatIsShown}{' '}
+                            <strong>The point:</strong> {uiHelpCopy.filterTelemetry.tabs.additions.thePoint}{' '}
+                            <strong>How to interact:</strong> {uiHelpCopy.filterTelemetry.tabs.additions.howToInteract}
+                        </p>
                         <div className="flex items-center justify-between text-xs text-gray-500 pb-1 border-b border-gray-100">
                             <span>Showing <strong>{filteredAdditions.length}</strong> manually added filter tags ({additionsData?.total_manual_additions || 0} total additions)</span>
                             <span>Identifies filters custodians manually selected that the AI recommender missed</span>
@@ -628,7 +678,7 @@ const FilterTelemetryTab = () => {
                                                 type="button"
                                                 onClick={() => setDraftRuleItem(item)}
                                                 className="text-xs text-indigo-700 hover:text-indigo-900 font-medium flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 transition-all shadow-2xs"
-                                                title="Draft a regex rule for filter_rules.json to automatically detect this filter"
+                                                title={uiHelpCopy.filterTelemetry.draftRuleTitle}
                                             >
                                                 <svg className="w-3.5 h-3.5 text-indigo-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4"></path></svg>
                                                 Draft Rule
@@ -667,6 +717,10 @@ const FilterTelemetryTab = () => {
                             ))
                         )}
                     </div>
+                )}
+
+                {activeSubTab === 'coverage' && (
+                    <TopographyRuleCoveragePanel />
                 )}
             </div>
 
@@ -737,7 +791,7 @@ const FilterTelemetryTab = () => {
                                     onClick={handleCloseDrawer}
                                     className="p-1.5 rounded-lg text-gray-400 hover:text-gray-700 hover:bg-gray-200 transition-colors focus:outline-none"
                                     aria-label="Close drawer"
-                                    title="Close drawer (Esc)"
+                                    title={uiHelpCopy.filterTelemetry.closeDrawerTitle}
                                 >
                                     <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12"></path></svg>
                                 </button>

@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
+import uiHelpCopy from '../utils/uiHelpCopy.json';
 
 const FloatingQRCode = () => {
   const [mounted, setMounted] = useState(false);
@@ -63,7 +64,7 @@ const FloatingQRCode = () => {
           e.currentTarget.style.backgroundColor = '#00468C';
           e.currentTarget.style.transform = 'scale(1)';
         }}
-        title="Open Feedback Form"
+        title={uiHelpCopy.floatingFeedback.openFormTitle}
         aria-label="Open Feedback Form"
       >
         <svg
@@ -162,7 +163,7 @@ const FloatingQRCode = () => {
           onMouseLeave={(e) => {
             e.currentTarget.style.backgroundColor = '#dc2626';
           }}
-          title="Close feedback form"
+          title={uiHelpCopy.floatingFeedback.closeFormTitle}
           aria-label="Close feedback form"
         >
           <span>✕</span>
@@ -178,7 +179,7 @@ const FloatingQRCode = () => {
         frameBorder="0"
         marginHeight="0"
         marginWidth="0"
-        title="Feedback on the CRUK Metadata Hub"
+        title={uiHelpCopy.floatingFeedback.buttonTitle}
         style={{
           display: 'block',
           border: 'none',

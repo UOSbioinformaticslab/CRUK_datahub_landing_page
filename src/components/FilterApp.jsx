@@ -3,6 +3,7 @@ import { filterDetailsMap, filterData, getFilterData } from '../utils/filter-set
 import { filterType, includeParents, plusParents, getMessage, calculateLogicTokens
 } from '../utils/logic-utils.js';
 import { executeFilterLogic } from '../utils/filterLogic.js';
+import uiHelpCopy from '../utils/uiHelpCopy.json';
 import React from 'react'; // React is now imported from node_modules
 import "../styles/style.css"
 
@@ -333,7 +334,7 @@ const FilterLogicBuilder = ({
                                     data-tour={isTargetSecondAnd ? "operator-toggle-second-and" : undefined}
                                     className="hover:underline font-bold px-1 py-0.5 rounded bg-white/40 hover:bg-white/80 transition"
                                     onClick={(e) => { e.stopPropagation(); toggleOperator(idx); }}
-                                    title="Click text to toggle AND/OR"
+                                    title={uiHelpCopy.filterApp.toggleLogicTitle}
                                     aria-label={`Toggle operator ${token.value}`}
                                 >
                                     {token.value}
@@ -1189,7 +1190,7 @@ const CancerTypePanel = ({ handleFilterChange,
                                         ? "bg-white text-[var(--cruk-pink)] border-[var(--cruk-pink)]"
                                         : "bg-white text-gray-700 border-gray-300 hover:border-[var(--cruk-pink)] hover:text-[var(--cruk-pink)]"
                                 }`}
-                                title="Applies to multiple cancer types"
+                                title={uiHelpCopy.filterApp.panCancerTitle}
                             >
                                 <span>🌐</span>
                                 <span>Pan-cancer</span>
@@ -1225,25 +1226,25 @@ const CancerTypePanel = ({ handleFilterChange,
                         </div>
                         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
                             <ClassificationCard
-                                title="CRUK Cancer Terms"
+                                title={uiHelpCopy.filterApp.crukTermsTitle}
                                 description="Patient-friendly, simplified cancer terms."
                                 classificationKey="cruk"
                                 emoji="🏥"
                             />
                             <ClassificationCard
-                                title="TCGA Terms"
+                                title={uiHelpCopy.filterApp.tcgaTermsTitle}
                                 description="The Cancer Genome Atlas terminology."
                                 classificationKey="tcga"
                                 emoji="🧬"
                             />
                             <ClassificationCard
-                                title="SNOMED-CT"
+                                title={uiHelpCopy.filterApp.snomedTitle}
                                 description="Systematized Nomenclature of Medicine."
                                 classificationKey="snomed"
                                 emoji="🏷️"
                             />
                             <ClassificationCard
-                                title="ICD-O Classification"
+                                title={uiHelpCopy.filterApp.icdOTitle}
                                 description="Official pathology terms: Topography (site) & optional Histology (morphology)."
                                 classificationKey="icdo"
                                 emoji="🔬"

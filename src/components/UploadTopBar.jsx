@@ -5,6 +5,7 @@ import { isTokenExpired, handleAuthExpired } from '../utils/authUtils.js';
 import DeleteConfirmationModal from './DeleteConfirmationModal.jsx';
 import FilterRecommendationModal from './FilterRecommendationModal.jsx';
 import filterTelemetry from '../utils/filterModificationsTelemetry.js';
+import uiHelpCopy from '../utils/uiHelpCopy.json';
 
 const API_BASE_URL = import.meta.env.VITE_BACKEND_URL || "http://localhost:8000";
 console.log("🔍 Diagnostic: VITE_BACKEND_URL =", import.meta.env.VITE_BACKEND_URL, "| Active API_BASE_URL =", API_BASE_URL);
@@ -732,7 +733,7 @@ const UploadTopBar = ({
                     <button
                         onClick={handleDownloadProgress}
                         className="flex items-center whitespace-nowrap text-slate-300 hover:text-white hover:bg-slate-800/80 px-2.5 py-1 rounded-lg border border-slate-700/60 transition-all focus:outline-none"
-                        title="Export your current progress as a JSON file"
+                        title={uiHelpCopy.uploadTopBar.exportProgressTitle}
                     >
                         <DownloadIcon />
                         Export Progress JSON
@@ -746,7 +747,7 @@ const UploadTopBar = ({
                             <button
                                 disabled
                                 className="flex items-center bg-slate-800 text-slate-500 border border-slate-700 opacity-60 cursor-not-allowed px-3.5 py-1.5 rounded-lg shadow-sm font-semibold transition-all focus:outline-none"
-                                title="Publishing to database is disabled in Sandbox mode"
+                                title={uiHelpCopy.uploadTopBar.sandboxPublishTitle}
                             >
                                 <ActiveIcon />
                                 Make active (Disabled)
@@ -755,7 +756,7 @@ const UploadTopBar = ({
                             <button
                                 disabled
                                 className="flex items-center bg-slate-800 text-slate-500 border border-slate-700 opacity-60 cursor-not-allowed px-3.5 py-1.5 rounded-lg shadow-sm font-semibold transition-all focus:outline-none"
-                                title="Saving drafts to database is disabled in Sandbox mode. Use 'Export Progress JSON' instead."
+                                title={uiHelpCopy.uploadTopBar.sandboxDraftTitle}
                             >
                                 <SaveIcon />
                                 Save as draft (Disabled)
@@ -766,7 +767,7 @@ const UploadTopBar = ({
                             <button
                                 onClick={handleMakeActiveClick}
                                 className="flex items-center bg-emerald-600 hover:bg-emerald-500 text-white px-3.5 py-1.5 rounded-lg shadow-sm font-semibold transition-all focus:outline-none active:scale-95"
-                                title="Publish and make visible on datasets.html and meta.html"
+                                title={uiHelpCopy.uploadTopBar.makeActiveTitle}
                             >
                                 <ActiveIcon />
                                 Make active
@@ -775,7 +776,7 @@ const UploadTopBar = ({
                             <button
                                 onClick={handleSaveDraftClick}
                                 className="flex items-center bg-indigo-600 hover:bg-indigo-500 text-white px-3.5 py-1.5 rounded-lg shadow-sm font-semibold transition-all focus:outline-none active:scale-95"
-                                title="Save working progress as a draft"
+                                title={uiHelpCopy.uploadTopBar.saveDraftTitle}
                             >
                                 <SaveIcon />
                                 Save as draft
@@ -785,7 +786,7 @@ const UploadTopBar = ({
                                 <button
                                     onClick={() => handleSaveToDatabase({ unpublish: true })}
                                     className="flex items-center border border-amber-500/50 text-amber-300 hover:bg-amber-950/40 px-3 py-1.5 rounded-lg font-medium transition-all focus:outline-none"
-                                    title="Unpublish dataset from public view"
+                                    title={uiHelpCopy.uploadTopBar.unpublishTitle}
                                 >
                                     Unpublish
                                 </button>
@@ -795,7 +796,7 @@ const UploadTopBar = ({
                                 <button
                                     onClick={() => setIsDeleteModalOpen(true)}
                                     className="flex items-center border border-red-500/40 text-red-300 hover:bg-red-950/60 px-3 py-1.5 rounded-lg font-medium transition-all focus:outline-none"
-                                    title="Permanently delete this record"
+                                    title={uiHelpCopy.uploadTopBar.deleteRecordTitle}
                                 >
                                     <TrashIcon />
                                     Delete

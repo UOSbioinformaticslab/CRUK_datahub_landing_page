@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import uiHelpCopy from '../utils/uiHelpCopy.json';
 import { getCategoryBadgeClass } from '../utils/filterRecommenderUtils';
 
 /**
@@ -98,7 +99,7 @@ export const ProposedFilterArea = ({
                             type="button"
                             onClick={onAcceptAll}
                             className="inline-flex items-center px-3 py-1.5 rounded-lg text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 shadow-sm hover:shadow transition-all active:scale-95"
-                            title="Accept all recommended filters"
+                            title={uiHelpCopy.filterRecommender.acceptAllTitle}
                         >
                             <svg className="w-3.5 h-3.5 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth="2.5">
                                 <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
@@ -111,7 +112,7 @@ export const ProposedFilterArea = ({
                             type="button"
                             onClick={onDismissAll}
                             className="inline-flex items-center px-2.5 py-1.5 rounded-lg text-xs font-medium text-slate-600 hover:text-red-700 hover:bg-red-50/80 border border-slate-300 hover:border-red-300 transition-all active:scale-95"
-                            title="Dismiss all recommendations"
+                            title={uiHelpCopy.filterRecommender.dismissAllTitle}
                         >
                             Dismiss All
                         </button>

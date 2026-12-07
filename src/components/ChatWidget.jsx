@@ -2,6 +2,7 @@ import React, { useState, useRef, useEffect } from 'react';
 import { Turnstile } from '@marsidev/react-turnstile';
 import ReactMarkdown from 'react-markdown';
 import { getProjectUrl, getDatasetUrl } from '../utils/urlUtils';
+import uiHelpCopy from '../utils/uiHelpCopy.json';
 
 const getPageContext = () => {
     const url = new URL(window.location.href);
@@ -273,7 +274,7 @@ const ChatWidget = () => {
                 <div className="flex gap-1">
                     <button 
                         onClick={handleClear}
-                        title="Clear Chat"
+                        title={uiHelpCopy.chatWidget.clearChatTitle}
                         className="text-gray-400 hover:text-red-500 transition-colors p-1"
                     >
                         <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
@@ -281,7 +282,7 @@ const ChatWidget = () => {
                     <button 
                         onClick={(e) => { e.stopPropagation(); setIsOpen(false); }} 
                         className="text-gray-400 hover:text-gray-600 transition-colors p-1"
-                        title="Minimize"
+                        title={uiHelpCopy.chatWidget.minimizeTitle}
                     >
                         <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 9l-7 7-7-7"></path></svg>
                     </button>

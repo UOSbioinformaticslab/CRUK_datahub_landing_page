@@ -10,6 +10,7 @@ import { MarkdownRenderer } from './MarkdownRenderer.jsx';
 import DataTagger, { FilterChipArea } from './DataTagger.jsx';
 import ProposedFilterArea from './ProposedFilterArea.jsx';
 import useFilterRecommendations from '../hooks/useFilterRecommendations.js';
+import uiHelpCopy from '../utils/uiHelpCopy.json';
 import JsonUpload from './JsonUpload.jsx';
 import UploadTopBar from './UploadTopBar.jsx';
 import { filterData } from '../utils/filter-setup.js';
@@ -1363,7 +1364,7 @@ const SchemaForm = ({
                         onClick={onGenerateSuggestions}
                         disabled={isGeneratingSuggestions}
                         className="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold text-white bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-700 hover:to-violet-700 shadow-md hover:shadow transition-all disabled:opacity-60 disabled:cursor-not-allowed flex-shrink-0 active:scale-95"
-                        title="Scan metadata and auto-generate recommended filters"
+                        title={uiHelpCopy.filterRecommender.scanMetadataTitle}
                     >
                         {isGeneratingSuggestions ? (
                             <>
