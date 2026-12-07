@@ -1,4 +1,5 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
+import 'altcha';
 const API_BASE_URL = import.meta.env.VITE_BACKEND_URL || "http://localhost:8000";
 
 const SignInModal = ({ isOpen, onClose, onLoginSuccess, initialMessage = '' }) => {
@@ -11,6 +12,9 @@ const SignInModal = ({ isOpen, onClose, onLoginSuccess, initialMessage = '' }) =
     const [regPassword, setRegPassword] = useState('');
     const [regConfirmPassword, setRegConfirmPassword] = useState('');
     const [regOrg, setRegOrg] = useState('');
+    const [altchaPayload, setAltchaPayload] = useState(null);
+    const [altchaKey, setAltchaKey] = useState(0);
+    const altchaRef = useRef(null);
 
     // Password visibility states
     const [showPassword, setShowPassword] = useState(false);
@@ -31,6 +35,22 @@ const SignInModal = ({ isOpen, onClose, onLoginSuccess, initialMessage = '' }) =
         }
     }, [isOpen, initialMessage]);
 
+    useEffect(() => {
+        const widget = altchaRef.current;
+        if (!widget || step !== 'register' || !isOpen) return;
+
+        const handleStateChange = (ev) => {
+            if (ev.detail?.state === 'verified' && ev.detail?.payload) {
+                setAltchaPayload(ev.detail.payload);
+            } else if (ev.detail?.state === 'unverified' || ev.detail?.state === 'error') {
+                setAltchaPayload(null);
+            }
+        };
+
+        widget.addEventListener('statechange', handleStateChange);
+        return () => widget.removeEventListener('statechange', handleStateChange);
+    }, [step, isOpen, altchaKey]);
+
     if (!isOpen) return null;
 
     const resetState = () => {
@@ -41,6 +61,8 @@ const SignInModal = ({ isOpen, onClose, onLoginSuccess, initialMessage = '' }) =
         setRegPassword('');
         setRegConfirmPassword('');
         setRegOrg('');
+        setAltchaPayload(null);
+        setAltchaKey((prev) => prev + 1);
         setShowPassword(false);
         setShowRegPassword(false);
         setShowRegConfirmPassword(false);
@@ -72,7 +94,7 @@ const SignInModal = ({ isOpen, onClose, onLoginSuccess, initialMessage = '' }) =
             });
             const data = await response.json();
 
-            if (!response.ok) throw new Error(data.detail || 'Login failed');
+            if (!response.ok) throw new Error(data.detail || data.message || 'Login failed');
 
             // Save core auth data immediately
             localStorage.setItem('userId', data.user.id.toString());
@@ -136,6 +158,11 @@ const SignInModal = ({ isOpen, onClose, onLoginSuccess, initialMessage = '' }) =
             setMessage('Passwords do not match');
             return;
         }
+        if (!altchaPayload) {
+            setStatus('error');
+            setMessage('Please complete the bot verification check.');
+            return;
+        }
 
         setStatus('loading');
         setMessage('');
@@ -150,12 +177,13 @@ const SignInModal = ({ isOpen, onClose, onLoginSuccess, initialMessage = '' }) =
                     name: regName,
                     email: regEmail,
                     password: regPassword,
-                    applicant_organisation: regOrg || 'University of Sussex'
+                    applicant_organisation: regOrg || 'University of Sussex',
+                    altcha_payload: altchaPayload
                 }),
             });
             const data = await response.json();
 
-            if (!response.ok) throw new Error(data.detail || 'Registration failed');
+            if (!response.ok) throw new Error(data.detail || data.message || 'Registration failed');
 
             // Save core auth data immediately
             localStorage.setItem('userId', data.user.id.toString());
@@ -205,6 +233,8 @@ const SignInModal = ({ isOpen, onClose, onLoginSuccess, initialMessage = '' }) =
         } catch (err) {
             setStatus('error');
             setMessage(err.message || 'Registration failed');
+            setAltchaPayload(null);
+            setAltchaKey((prev) => prev + 1);
         }
     };
 
@@ -284,7 +314,7 @@ const SignInModal = ({ isOpen, onClose, onLoginSuccess, initialMessage = '' }) =
                                 Don't have an account?{' '}
                                 <span 
                                     className="font-bold text-[var(--cruk-darkblue)] cursor-pointer hover:underline"
-                                    onClick={() => { setStep('register'); setStatus('idle'); setMessage(''); }}
+                                    onClick={() => { setStep('register'); setStatus('idle'); setMessage(''); setAltchaPayload(null); setAltchaKey((prev) => prev + 1); }}
                                 >
                                     Register
                                 </span>
@@ -368,6 +398,14 @@ const SignInModal = ({ isOpen, onClose, onLoginSuccess, initialMessage = '' }) =
                                 value={regOrg} onChange={(e) => setRegOrg(e.target.value)}
                                 disabled={status === 'loading' || status === 'success'}
                             />
+                            <div className="pt-1">
+                                <altcha-widget
+                                    key={altchaKey}
+                                    ref={altchaRef}
+                                    challenge={`${API_BASE_URL}/altcha/challenge`}
+                                    theme="light"
+                                />
+                            </div>
                             <div className="flex justify-end space-x-2 pt-2">
                                 <button type="button" onClick={handleClose} className="px-4 py-2 text-gray-500 hover:bg-gray-100 rounded transition-colors" disabled={status === 'loading' || status === 'success'}>Cancel</button>
                                 <button type="submit" className="btn px-4 py-2" disabled={status === 'loading' || status === 'success'}>
