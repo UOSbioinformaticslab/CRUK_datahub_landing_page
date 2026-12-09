@@ -10,6 +10,7 @@ import React, { useState, useMemo } from 'react';
  */
 export const TeamPublicationSelector = ({
     publications = [],
+    selectedLinks = [],
     selectedIds = [],
     onChange,
     loading = false,
@@ -21,6 +22,19 @@ export const TeamPublicationSelector = ({
     const [search, setSearch] = useState('');
     const [isExpanded, setIsExpanded] = useState(defaultExpanded);
     const [hintDoi, setHintDoi] = useState(flaggedHint || '');
+
+    const normalizedLinks = useMemo(() => {
+        if (Array.isArray(selectedLinks) && selectedLinks.length > 0) {
+            return selectedLinks;
+        }
+        return (selectedIds || []).map(id => ({ publication_id: id, link_type: 'USING' }));
+    }, [selectedLinks, selectedIds]);
+
+    const linkMap = useMemo(() => {
+        const map = new Map();
+        normalizedLinks.forEach(l => map.set(l.publication_id, l.link_type || 'USING'));
+        return map;
+    }, [normalizedLinks]);
 
     const normalizeDoi = (val) => (val || '').trim().replace(/^https?:\/\/(dx\.)?doi\.org\//i, '').toLowerCase();
 
@@ -42,13 +56,19 @@ export const TeamPublicationSelector = ({
     }, [publications, search]);
 
     const handleToggle = (id) => {
-        const set = new Set(selectedIds || []);
-        if (set.has(id)) {
-            set.delete(id);
+        if (linkMap.has(id)) {
+            onChange(normalizedLinks.filter(l => l.publication_id !== id));
         } else {
-            set.add(id);
+            onChange([...normalizedLinks, { publication_id: id, link_type: 'USING' }]);
         }
-        onChange(Array.from(set));
+    };
+
+    const handleLinkTypeChange = (id, newLinkType) => {
+        onChange(
+            normalizedLinks.map(l =>
+                l.publication_id === id ? { ...l, link_type: newLinkType } : l
+            )
+        );
     };
 
     return (
@@ -64,9 +84,9 @@ export const TeamPublicationSelector = ({
                         <h3 className="text-lg font-bold text-gray-800 flex items-center gap-2">
                             <span>📄</span> Link to Publications
                         </h3>
-                        {(selectedIds || []).length > 0 && (
+                        {normalizedLinks.length > 0 && (
                             <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 border border-blue-200">
-                                {(selectedIds || []).length} linked
+                                {normalizedLinks.length} linked
                             </span>
                         )}
                         {isFlagged && (
@@ -110,41 +130,56 @@ export const TeamPublicationSelector = ({
                                     <p className="text-xs text-gray-500 p-2">No matching publications.</p>
                                 ) : (
                                     filtered.map((pub) => {
-                                        const isChecked = (selectedIds || []).includes(pub.id);
+                                        const isChecked = linkMap.has(pub.id);
+                                        const currentLinkType = linkMap.get(pub.id) || 'USING';
                                         return (
-                                            <label
+                                            <div
                                                 key={pub.id}
-                                                className={`flex items-start gap-3 p-2.5 rounded cursor-pointer transition-colors text-sm ${
+                                                className={`flex items-start gap-3 p-2.5 rounded transition-colors text-sm ${
                                                     isChecked ? 'bg-blue-50/70 border border-blue-200' : 'bg-white hover:bg-gray-100 border border-transparent'
                                                 }`}
                                             >
-                                                <input
-                                                    type="checkbox"
-                                                    checked={isChecked}
-                                                    onChange={() => handleToggle(pub.id)}
-                                                    className="mt-1 h-4 w-4 text-[#00468C] rounded border-gray-300 focus:ring-[#00468C]"
-                                                />
-                                                <div className="min-w-0 flex-1">
-                                                    <span className="font-semibold text-gray-800 block">
-                                                        {pub.paper_title || `Publication #${pub.id}`}
-                                                    </span>
-                                                    <div className="flex flex-wrap items-center gap-2 mt-0.5 text-xs text-gray-500">
-                                                        {pub.journal_name && (
-                                                            <span className="italic text-gray-600 font-medium">
-                                                                {pub.journal_name}
-                                                            </span>
-                                                        )}
-                                                        {pub.year_of_publication && (
-                                                            <span>({pub.year_of_publication})</span>
-                                                        )}
-                                                        {pub.paper_doi && (
-                                                            <span className="font-mono text-[11px] text-blue-600">
-                                                                DOI: {pub.paper_doi}
-                                                            </span>
-                                                        )}
+                                                <label className="flex items-start gap-3 flex-1 min-w-0 cursor-pointer">
+                                                    <input
+                                                        type="checkbox"
+                                                        checked={isChecked}
+                                                        onChange={() => handleToggle(pub.id)}
+                                                        className="mt-1 h-4 w-4 text-[#00468C] rounded border-gray-300 focus:ring-[#00468C]"
+                                                    />
+                                                    <div className="min-w-0 flex-1">
+                                                        <span className="font-semibold text-gray-800 block">
+                                                            {pub.paper_title || `Publication #${pub.id}`}
+                                                        </span>
+                                                        <div className="flex flex-wrap items-center gap-2 mt-0.5 text-xs text-gray-500">
+                                                            {pub.journal_name && (
+                                                                <span className="italic text-gray-600 font-medium">
+                                                                    {pub.journal_name}
+                                                                </span>
+                                                            )}
+                                                            {pub.year_of_publication && (
+                                                                <span>({pub.year_of_publication})</span>
+                                                            )}
+                                                            {pub.paper_doi && (
+                                                                <span className="font-mono text-[11px] text-blue-600">
+                                                                    DOI: {pub.paper_doi}
+                                                                </span>
+                                                            )}
+                                                        </div>
                                                     </div>
-                                                </div>
-                                            </label>
+                                                </label>
+                                                {isChecked && (
+                                                    <select
+                                                        value={currentLinkType}
+                                                        onChange={(e) => handleLinkTypeChange(pub.id, e.target.value)}
+                                                        aria-label={`Link type for ${pub.paper_title || pub.id}`}
+                                                        className="mt-0.5 px-2 py-1 border border-blue-300 rounded bg-white text-xs font-medium text-gray-700 focus:outline-none focus:ring-1 focus:ring-[#00468C] shrink-0"
+                                                    >
+                                                        <option value="USING">Using dataset</option>
+                                                        <option value="ABOUT">About dataset</option>
+                                                        <option value="UNKNOWN">Unknown</option>
+                                                    </select>
+                                                )}
+                                            </div>
                                         );
                                     })
                                 )}

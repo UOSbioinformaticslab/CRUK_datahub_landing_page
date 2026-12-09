@@ -44,6 +44,7 @@ const PublicationUpload = () => {
 
     const [currentDoi, setCurrentDoi] = useState('');
     const [dois, setDois] = useState([]);
+    const [defaultLinkType, setDefaultLinkType] = useState('USING');
 
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [feedback, setFeedback] = useState({ message: '', type: '' });
@@ -216,7 +217,7 @@ const PublicationUpload = () => {
                 .split(',')
                 .map(d => d.trim())
                 .filter(d => d.length > 0)
-                .map(d => ({ value: d, status: 'pending' }));
+                .map(d => ({ value: d, status: 'pending', linkType: defaultLinkType }));
 
             setDois([...dois, ...newDoisList]);
             setCurrentDoi('');
@@ -231,6 +232,12 @@ const PublicationUpload = () => {
         const updated = [...dois];
         updated[index].value = newValue;
         updated[index].status = 'pending';
+        setDois(updated);
+    };
+
+    const updateDoiLinkType = (index, newLinkType) => {
+        const updated = [...dois];
+        updated[index].linkType = newLinkType;
         setDois(updated);
     };
 
@@ -296,7 +303,7 @@ const PublicationUpload = () => {
         if (index >= 0) {
             removeDoi(index);
         } else {
-            const newDois = [...dois, { value: doi, status: 'pending' }];
+            const newDois = [...dois, { value: doi, status: 'pending', linkType: defaultLinkType }];
             newDois.sort((a, b) => {
                 const idxA = searchResults.findIndex(r => r.doi === a.value);
                 const idxB = searchResults.findIndex(r => r.doi === b.value);
@@ -417,7 +424,10 @@ const PublicationUpload = () => {
                     headers: {
                         'Content-Type': 'application/json',
                         'Authorization': `Bearer ${token}`
-                    }
+                    },
+                    ...(selectedTarget.type === 'dataset'
+                        ? { body: JSON.stringify({ link_type: doiObj.linkType || 'USING' }) }
+                        : {})
                 });
 
                 if (linkRes.status === 401) {
@@ -632,6 +642,24 @@ const PublicationUpload = () => {
                 <div className="bg-gray-50 p-6 rounded-lg border border-gray-200">
                     <h3 className="text-xl font-bold text-gray-800 mb-6">Type comma-separated DOIs then press ENTER</h3>
 
+                    {selectedTarget?.type === 'dataset' && (
+                        <div className="mb-6">
+                            <label className="block text-sm font-medium text-gray-700 mb-1">
+                                Default Relationship to Dataset
+                            </label>
+                            <select
+                                value={defaultLinkType}
+                                onChange={(e) => setDefaultLinkType(e.target.value)}
+                                disabled={isSubmitting}
+                                className="w-full sm:w-80 p-2.5 border border-gray-300 rounded-md bg-white text-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none"
+                            >
+                                <option value="USING">Publication using the dataset (USING)</option>
+                                <option value="ABOUT">Publication about the dataset (ABOUT)</option>
+                                <option value="UNKNOWN">Unknown / Other (UNKNOWN)</option>
+                            </select>
+                        </div>
+                    )}
+
                     <div className="mb-8">
                         <label className="block text-sm font-medium text-gray-700 mb-2">Hint - if you have a publications page, use an AI to convert it to just the comma-separated dois and add them here</label>
                         <input
@@ -766,6 +794,19 @@ const PublicationUpload = () => {
                                             View
                                         </a>
                                     </div>
+                                    {selectedTarget?.type === 'dataset' && (
+                                        <select
+                                            value={doi.linkType || 'USING'}
+                                            onChange={(e) => updateDoiLinkType(index, e.target.value)}
+                                            disabled={isSubmitting || doi.status === 'success'}
+                                            aria-label="Publication link type"
+                                            className="p-2 border border-gray-300 rounded-md bg-white text-xs font-medium text-gray-700 focus:outline-none focus:ring-1 focus:ring-indigo-500 disabled:bg-gray-50"
+                                        >
+                                            <option value="USING">Using dataset</option>
+                                            <option value="ABOUT">About dataset</option>
+                                            <option value="UNKNOWN">Unknown</option>
+                                        </select>
+                                    )}
                                     <div className="w-20 text-center font-medium text-sm">
                                         {doi.status === 'error' && <span className="text-red-600">Failed</span>}
                                         {doi.status === 'success' && <span className="text-green-600">Linked</span>}

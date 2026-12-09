@@ -1578,7 +1578,19 @@ const SchemaForm = ({
                     <TeamToolSelector
                         tools={teamTools}
                         selectedIds={formData.tool_ids || []}
-                        onChange={(newIds) => onFormChange(['tool_ids'], newIds)}
+                        onChange={(newIds) => {
+                            onFormChange(['tool_ids'], newIds);
+                            const toolById = new Map((teamTools || []).map(t => [t.id, t]));
+                            const toolUrls = [];
+                            (newIds || []).forEach(tid => {
+                                const tool = toolById.get(tid);
+                                const url = (tool?.url || '').trim();
+                                if (url && !toolUrls.includes(url)) {
+                                    toolUrls.push(url);
+                                }
+                            });
+                            onFormChange(['enrichmentAndLinkage', 'tools'], toolUrls.length > 0 ? toolUrls : null);
+                        }}
                         loading={loadingTools}
                         isFlagged={shelvedFollowUps.includes('tool')}
                         flaggedHint={shelvedHints.tool || ''}
@@ -1586,8 +1598,34 @@ const SchemaForm = ({
                     />
                     <TeamPublicationSelector
                         publications={teamPublications}
+                        selectedLinks={
+                            Array.isArray(formData.publication_links)
+                                ? formData.publication_links
+                                : (formData.publication_ids || []).map(id => ({ publication_id: id, link_type: 'USING' }))
+                        }
                         selectedIds={formData.publication_ids || []}
-                        onChange={(newIds) => onFormChange(['publication_ids'], newIds)}
+                        onChange={(newLinks) => {
+                            const newIds = newLinks.map(l => l.publication_id);
+                            onFormChange(['publication_links'], newLinks);
+                            onFormChange(['publication_ids'], newIds);
+
+                            const pubById = new Map((teamPublications || []).map(p => [p.id, p]));
+                            const usingDois = [];
+                            const aboutDois = [];
+                            newLinks.forEach(l => {
+                                const pub = pubById.get(l.publication_id);
+                                const ref = (pub?.paper_doi || pub?.url || '').trim();
+                                if (!ref) return;
+                                const ltype = (l.link_type || 'USING').toUpperCase();
+                                if (ltype === 'USING' && !usingDois.includes(ref)) {
+                                    usingDois.push(ref);
+                                } else if (ltype === 'ABOUT' && !aboutDois.includes(ref)) {
+                                    aboutDois.push(ref);
+                                }
+                            });
+                            onFormChange(['enrichmentAndLinkage', 'publicationUsingDataset'], usingDois.length > 0 ? usingDois : null);
+                            onFormChange(['enrichmentAndLinkage', 'publicationAboutDataset'], aboutDois.length > 0 ? aboutDois : null);
+                        }}
                         loading={loadingPublications}
                         isFlagged={shelvedFollowUps.includes('publication')}
                         flaggedHint={shelvedHints.publication || ''}
@@ -1601,7 +1639,11 @@ const SchemaForm = ({
 
                    {(() => {
                         const sectionIncluded = DATA_SCHEMA.included?.[sectionKey];
+                        const autoManagedEnrichmentKeys = new Set(['tools', 'publicationAboutDataset', 'publicationUsingDataset']);
                         const filtered = propertyKeys.filter((propKey) => {
+                            if (sectionKey === 'enrichmentAndLinkage' && autoManagedEnrichmentKeys.has(propKey)) {
+                                return false;
+                            }
                             if (sectionIncluded && !sectionIncluded.includes(propKey)) {
                                 console.log(`🔍 [SCHEMA_PAGE FILTER] Section "${sectionKey}": Filtered OUT propKey "${propKey}" (not in included:`, sectionIncluded, `)`);
                                 return false;
@@ -2041,7 +2083,11 @@ const SchemaPage = () => {
                     datasetid: result.datasetid || result.id,
                     project_ids: (result.projects || []).map(p => p.id),
                     tool_ids: (result.tools || []).map(t => t.id),
-                    publication_ids: (result.publications || []).map(pub => pub.id)
+                    publication_ids: (result.publications || []).map(pub => pub.id),
+                    publication_links: (result.publications || []).map(pub => ({
+                        publication_id: pub.id,
+                        link_type: pub.link_type || 'USING'
+                    }))
                 };
                 setFormData(dataWithId);
                 resetDirtyState(dataWithId);
@@ -2140,7 +2186,8 @@ const SchemaPage = () => {
                         status: datasetStatus?.active ? "ACTIVE" : "DRAFT",
                         project_ids: formData.project_ids || [],
                         tool_ids: formData.tool_ids || [],
-                        publication_ids: formData.publication_ids || []
+                        publication_ids: formData.publication_ids || [],
+                        publication_links: formData.publication_links || (formData.publication_ids || []).map(id => ({ publication_id: id, link_type: 'USING' }))
                     })
                 });
                 if (!saveRes.ok) {
@@ -2473,7 +2520,11 @@ return (
                         ...(savedFilters ? { datasetFilters: savedFilters } : {}),
                         project_ids: (result?.projects || []).map(p => p.id),
                         tool_ids: (result?.tools || []).map(t => t.id),
-                        publication_ids: (result?.publications || []).map(pub => pub.id)
+                        publication_ids: (result?.publications || []).map(pub => pub.id),
+                        publication_links: (result?.publications || []).map(pub => ({
+                            publication_id: pub.id,
+                            link_type: pub.link_type || 'USING'
+                        }))
                     };
                     setFormData(prev => ({
                         ...prev,
@@ -2482,7 +2533,11 @@ return (
                         ...(savedFilters && savedFilters.length > 0 ? { datasetFilters: savedFilters } : {}),
                         project_ids: (result?.projects || []).map(p => p.id),
                         tool_ids: (result?.tools || []).map(t => t.id),
-                        publication_ids: (result?.publications || []).map(pub => pub.id)
+                        publication_ids: (result?.publications || []).map(pub => pub.id),
+                        publication_links: (result?.publications || []).map(pub => ({
+                            publication_id: pub.id,
+                            link_type: pub.link_type || 'USING'
+                        }))
                     }));
                     resetDirtyState(finalData);
 

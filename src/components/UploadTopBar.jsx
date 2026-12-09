@@ -460,7 +460,12 @@ const UploadTopBar = ({
                     unpublish: unpublish,
                     project_ids: Array.isArray(formData.project_ids) ? formData.project_ids : [],
                     tool_ids: Array.isArray(formData.tool_ids) ? formData.tool_ids : [],
-                    publication_ids: Array.isArray(formData.publication_ids) ? formData.publication_ids : []
+                    publication_ids: Array.isArray(formData.publication_ids) ? formData.publication_ids : [],
+                    publication_links: Array.isArray(formData.publication_links)
+                        ? formData.publication_links
+                        : (Array.isArray(formData.publication_ids)
+                            ? formData.publication_ids.map(id => ({ publication_id: id, link_type: 'USING' }))
+                            : [])
                 };
             }
 

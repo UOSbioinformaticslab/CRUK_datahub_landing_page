@@ -409,57 +409,108 @@ const { derivedFilters, activeIcons } = useMemo(() => {
       <aside className="w-full h-full bg-white shadow-lg p-6 border-l border-gray-100 overflow-y-auto">
 
         {/* Enrichment & Linkage (Related References) */}
-        {Object.keys(enrichmentAndLinkage).length > 0 && (
-            <div className="mb-8">
-                <h3 className="text-lg font-bold text-gray-800 mb-3 uppercase tracking-wide">Related References</h3>
-                {Object.entries(enrichmentAndLinkage).map(([key, value]) => {
-                    if (!value || (Array.isArray(value) && value.length === 0)) return null;
-                    const formattedKey = key.replace(/([A-Z])/g, ' $1').replace(/^./, str => str.toUpperCase());
-                    const getHref = (str) => {
-                        if (typeof str !== 'string') return null;
-                        if (str.startsWith('http')) return str;
-                        if (str.startsWith('10.')) return `https://doi.org/${str}`;
-                        return null;
-                    };
-                    return (
-                        <div key={key} className="mb-3">
-                            <h4 className="font-bold text-gray-500 uppercase tracking-wide mb-1 text-xs">{formattedKey}</h4>
-                            <ul className="list-disc pl-4 space-y-1 text-sm text-gray-700 break-words">
-                                {Array.isArray(value) ? value.map((item, idx) => {
-                                    if (typeof item === 'object' && item !== null) {
-                                        const displayText = `${item.title || ''} ${item.pid ? `[${item.pid}]` : ''}`.trim() || item.url;
-                                        const href = getHref(item.url);
-                                        return (
-                                            <li key={idx}>
-                                                {href ? (
-                                                    <a href={href} target="_blank" rel="noreferrer" className="text-blue-600 hover:text-blue-800 transition-colors">
-                                                        {displayText}
-                                                    </a>
-                                                ) : (
-                                                    <span>{displayText}</span>
-                                                )}
-                                            </li>
-                                        );
-                                    }
-                                    const href = getHref(item);
+        {(() => {
+            const normalizeRef = (val) => {
+                if (typeof val !== 'string') return '';
+                return val.trim().replace(/^https?:\/\/(dx\.)?doi\.org\//i, '').replace(/\/+$/, '').toLowerCase();
+            };
+
+            const linkedRefSet = new Set();
+            (dbPublications || []).forEach((pub) => {
+                if (pub.paper_doi) linkedRefSet.add(normalizeRef(pub.paper_doi));
+                if (pub.url) linkedRefSet.add(normalizeRef(pub.url));
+            });
+            (dbTools || []).forEach((t) => {
+                if (t.url) linkedRefSet.add(normalizeRef(t.url));
+            });
+
+            const getHref = (str) => {
+                if (typeof str !== 'string') return null;
+                const trimmed = str.trim();
+                if (trimmed.startsWith('http')) return trimmed;
+                if (trimmed.startsWith('10.')) return `https://doi.org/${trimmed}`;
+                return null;
+            };
+
+            const renderedSections = Object.entries(enrichmentAndLinkage).map(([key, value]) => {
+                if (!value || (Array.isArray(value) && value.length === 0)) return null;
+
+                let items = Array.isArray(value) ? value : [value];
+                const seen = new Set();
+                items = items.filter((item) => {
+                    if (item === null || item === undefined) return false;
+                    if (typeof item === 'string') {
+                        const trimmed = item.trim();
+                        if (!trimmed) return false;
+                        const norm = normalizeRef(trimmed);
+                        if (linkedRefSet.has(norm) || seen.has(norm)) return false;
+                        seen.add(norm);
+                        return true;
+                    }
+                    if (typeof item === 'object') {
+                        const urlStr = typeof item.url === 'string' ? item.url.trim() : '';
+                        const titleStr = typeof item.title === 'string' ? item.title.trim() : '';
+                        const pidStr = typeof item.pid === 'string' ? item.pid.trim() : '';
+                        if (!urlStr && !titleStr && !pidStr) return false;
+                        if (urlStr) {
+                            const norm = normalizeRef(urlStr);
+                            if (linkedRefSet.has(norm) || seen.has(norm)) return false;
+                            seen.add(norm);
+                        }
+                        return true;
+                    }
+                    return true;
+                });
+
+                if (items.length === 0) return null;
+                const formattedKey = key.replace(/([A-Z])/g, ' $1').replace(/^./, str => str.toUpperCase());
+
+                return (
+                    <div key={key} className="mb-3">
+                        <h4 className="font-bold text-gray-500 uppercase tracking-wide mb-1 text-xs">{formattedKey}</h4>
+                        <ul className="list-disc pl-4 space-y-1 text-sm text-gray-700 break-words">
+                            {items.map((item, idx) => {
+                                if (typeof item === 'object' && item !== null) {
+                                    const displayText = `${item.title || ''} ${item.pid ? `[${item.pid}]` : ''}`.trim() || item.url;
+                                    const href = getHref(item.url);
                                     return (
                                         <li key={idx}>
                                             {href ? (
-                                                <a href={href} target="_blank" rel="noreferrer" className="text-blue-600 hover:text-blue-800 transition-colors break-all">
-                                                    {item}
+                                                <a href={href} target="_blank" rel="noreferrer" className="text-blue-600 hover:text-blue-800 transition-colors">
+                                                    {displayText}
                                                 </a>
                                             ) : (
-                                                <span>{item}</span>
+                                                <span>{displayText}</span>
                                             )}
                                         </li>
                                     );
-                                }) : <li>{value}</li>}
-                            </ul>
-                        </div>
-                    )
-                })}
-            </div>
-        )}
+                                }
+                                const href = getHref(item);
+                                return (
+                                    <li key={idx}>
+                                        {href ? (
+                                            <a href={href} target="_blank" rel="noreferrer" className="text-blue-600 hover:text-blue-800 transition-colors break-all">
+                                                {item}
+                                            </a>
+                                        ) : (
+                                            <span>{item}</span>
+                                        )}
+                                    </li>
+                                );
+                            })}
+                        </ul>
+                    </div>
+                );
+            }).filter(Boolean);
+
+            if (renderedSections.length === 0) return null;
+            return (
+                <div className="mb-8">
+                    <h3 className="text-lg font-bold text-gray-800 mb-3 uppercase tracking-wide">Related References</h3>
+                    {renderedSections}
+                </div>
+            );
+        })()}
 
         {/* Linked Resources (Projects, Publications, Tools) */}
         {((dbProjects && dbProjects.length > 0) || (dbPublications && dbPublications.length > 0) || (dbTools && dbTools.length > 0)) && (
@@ -485,40 +536,62 @@ const { derivedFilters, activeIcons } = useMemo(() => {
                     </div>
                 )}
 
-                {/* Linked Publications */}
-                {dbPublications && dbPublications.length > 0 && (
-                    <div className="mb-4">
-                        <h4 className="font-bold text-gray-500 uppercase tracking-wide mb-1 text-xs">
-                            Publications {dbPublications.length > 5 && `(${dbPublications.length})`}
-                        </h4>
-                        <div className={dbPublications.length > 5 ? "max-h-52 overflow-y-auto pr-1 border border-gray-100 rounded p-2 bg-gray-50/50 space-y-1" : ""}>
-                            <ul className="list-disc pl-4 space-y-1.5 text-sm text-gray-700 break-words">
-                                {dbPublications.map((pub) => {
-                                    const href = pub.url || (pub.paper_doi ? (pub.paper_doi.startsWith('http') ? pub.paper_doi : `https://doi.org/${pub.paper_doi}`) : null);
-                                    return (
-                                        <li key={pub.id}>
-                                            {href ? (
-                                                <a
-                                                    href={href}
-                                                    target="_blank"
-                                                    rel="noreferrer"
-                                                    className="text-blue-600 hover:text-blue-800 hover:underline transition-colors inline-flex items-center gap-1"
-                                                >
-                                                    <span>{pub.paper_title}</span>
-                                                    <svg className="w-3.5 h-3.5 flex-shrink-0 text-blue-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
-                                                    </svg>
-                                                </a>
-                                            ) : (
-                                                <span>{pub.paper_title}</span>
-                                            )}
-                                        </li>
-                                    );
-                                })}
-                            </ul>
-                        </div>
-                    </div>
-                )}
+                {/* Linked Publications grouped by link_type */}
+                {dbPublications && dbPublications.length > 0 && (() => {
+                    const groups = [
+                        {
+                            key: 'ABOUT',
+                            title: 'Publications that describe the dataset',
+                            items: dbPublications.filter(p => (p.link_type || 'USING').toUpperCase() === 'ABOUT'),
+                        },
+                        {
+                            key: 'USING',
+                            title: 'Publications that use the dataset',
+                            items: dbPublications.filter(p => (p.link_type || 'USING').toUpperCase() === 'USING'),
+                        },
+                        {
+                            key: 'UNKNOWN',
+                            title: 'Other publications',
+                            items: dbPublications.filter(p => !['ABOUT', 'USING'].includes((p.link_type || 'USING').toUpperCase())),
+                        },
+                    ];
+
+                    return groups
+                        .filter(group => group.items.length > 0)
+                        .map(group => (
+                            <div key={group.key} className="mb-4">
+                                <h4 className="font-bold text-gray-500 uppercase tracking-wide mb-1 text-xs">
+                                    {group.title} {group.items.length > 5 && `(${group.items.length})`}
+                                </h4>
+                                <div className={group.items.length > 5 ? "max-h-52 overflow-y-auto pr-1 border border-gray-100 rounded p-2 bg-gray-50/50 space-y-1" : ""}>
+                                    <ul className="list-disc pl-4 space-y-1.5 text-sm text-gray-700 break-words">
+                                        {group.items.map((pub) => {
+                                            const href = pub.url || (pub.paper_doi ? (pub.paper_doi.startsWith('http') ? pub.paper_doi : `https://doi.org/${pub.paper_doi}`) : null);
+                                            return (
+                                                <li key={pub.id}>
+                                                    {href ? (
+                                                        <a
+                                                            href={href}
+                                                            target="_blank"
+                                                            rel="noreferrer"
+                                                            className="text-blue-600 hover:text-blue-800 hover:underline transition-colors inline-flex items-center gap-1"
+                                                        >
+                                                            <span>{pub.paper_title}</span>
+                                                            <svg className="w-3.5 h-3.5 flex-shrink-0 text-blue-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
+                                                            </svg>
+                                                        </a>
+                                                    ) : (
+                                                        <span>{pub.paper_title}</span>
+                                                    )}
+                                                </li>
+                                            );
+                                        })}
+                                    </ul>
+                                </div>
+                            </div>
+                        ));
+                })()}
 
                 {/* Linked Tools */}
                 {dbTools && dbTools.length > 0 && (
@@ -542,24 +615,25 @@ const { derivedFilters, activeIcons } = useMemo(() => {
         )}
 
         {/* Associated Media */}
-        {data.documentation?.associatedMedia && (
-            <div className="mb-8">
-                <h3 className="text-lg font-bold text-gray-800 mb-3 uppercase tracking-wide">Associated Media</h3>
-                <ul className="list-disc pl-4 space-y-1">
-                    {Array.isArray(data.documentation.associatedMedia) ? (
-                        data.documentation.associatedMedia.map((media, i) => (
+        {(() => {
+            const rawMedia = data.documentation?.associatedMedia;
+            const mediaList = (Array.isArray(rawMedia) ? rawMedia : [rawMedia])
+                .filter(m => typeof m === 'string' && m.trim().length > 0)
+                .map(m => m.trim());
+            if (mediaList.length === 0) return null;
+            return (
+                <div className="mb-8">
+                    <h3 className="text-lg font-bold text-gray-800 mb-3 uppercase tracking-wide">Associated Media</h3>
+                    <ul className="list-disc pl-4 space-y-1">
+                        {mediaList.map((media, i) => (
                             <li key={i}>
                                 <a href={media} target="_blank" rel="noreferrer" className="text-blue-600 hover:underline break-all text-sm">{media}</a>
                             </li>
-                        ))
-                    ) : (
-                        <li>
-                            <a href={data.documentation.associatedMedia} target="_blank" rel="noreferrer" className="text-blue-600 hover:underline break-all text-sm">{data.documentation.associatedMedia}</a>
-                        </li>
-                    )}
-                </ul>
-            </div>
-        )}
+                        ))}
+                    </ul>
+                </div>
+            );
+        })()}
 
         <h3 className="text-lg font-bold text-gray-800 mb-4 uppercase tracking-wide border-t border-gray-100 pt-6">Filters & Tags</h3>
 
