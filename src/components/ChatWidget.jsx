@@ -1,5 +1,4 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { Turnstile } from '@marsidev/react-turnstile';
 import ReactMarkdown from 'react-markdown';
 import { getProjectUrl, getDatasetUrl } from '../utils/urlUtils';
 import uiHelpCopy from '../utils/uiHelpCopy.json';
@@ -74,8 +73,6 @@ const ChatWidget = () => {
 
     const [input, setInput] = useState('');
     const [isLoading, setIsLoading] = useState(false);
-    const [turnstileToken, setTurnstileToken] = useState(null);
-    const [turnstileKey, setTurnstileKey] = useState(0);
     
     // Dragging state
     const [position, setPosition] = useState(null);
@@ -167,8 +164,7 @@ const ChatWidget = () => {
                 is_search_confirmation: isSearchConfirmation,
                 team_id: activeTeamId,
                 user_id: userId,
-                page_context: pageContext.current,
-                turnstile_token: turnstileToken
+                page_context: pageContext.current
             };
 
             const response = await fetch(`${aiUrl}/api/ai/chat`, {
@@ -201,7 +197,6 @@ const ChatWidget = () => {
             }]);
         } finally {
             setIsLoading(false);
-            setTurnstileKey(prev => prev + 1); // Force new token generation for the next question
         }
     };
 
@@ -368,16 +363,6 @@ const ChatWidget = () => {
                     </div>
                 )}
                 <div ref={messagesEndRef} />
-            </div>
-
-            {/* Hidden Bot Protection */}
-            <div className="hidden">
-                <Turnstile 
-                    key={turnstileKey}
-                    siteKey="1x00000000000000000000AA" 
-                    onSuccess={(token) => setTurnstileToken(token)}
-                    options={{ theme: 'light', size: 'invisible' }}
-                />
             </div>
 
             {/* Input Area */}
